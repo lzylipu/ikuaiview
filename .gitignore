@@ -12,7 +12,7 @@ grafana-data/
 settings.json
 
 # 🐳 构建产物 / build output
-ikuaiview
+/ikuaiview
 /binary/
 dist.bad-sed/
 
