@@ -1,13 +1,15 @@
 FROM golang:1.24-alpine AS backend-build
-ARG VERSION=dev
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
 COPY cmd/ ./cmd/
 COPY internal/ ./internal/
-RUN CGO_ENABLED=0 GOOS=linux go build -trimpath \
-      -ldflags="-s -w -X github.com/lzylipu/ikuaiview/internal/version.Version=${VERSION}" \
-      -o /out/ikuaiview ./cmd/ikuaiview
+COPY VERSION ./VERSION
+# 版本号以仓库根目录的 VERSION 文件为准，构建时直接写进源码，
+# 不依赖 -ldflags/-X（BuildKit 的层缓存会让人误以为参数过期）。
+RUN V=$(tr -d ' \r\n' < VERSION) \
+ && printf 'package version\n\n// Version is written by the Docker build from the VERSION file.\nconst Version = "%s"\n' "$V" > internal/version/version.go \
+ && CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/ikuaiview ./cmd/ikuaiview
 
 FROM alpine:3.21
 LABEL org.opencontainers.image.title="iKuaiView" \

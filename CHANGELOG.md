@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.0.3 — 2026-12-05
+
+### 🐛 版本号来源改为仓库 VERSION 文件
+
+- `/api/health` 明明打了 `-X` 却仍显示 `dev`（BuildKit 层缓存把旧的编译层复用了）。
+  改为构建时用 `VERSION` 文件内容生成 `internal/version/version.go`，不再依赖链接参数，
+  镜像里的版本号必定和仓库 VERSION 一致。
+
 ## v1.0.2 — 2026-12-05
 
 ### 🚀 部署简化

@@ -1,8 +1,9 @@
-// Package version carries the build version string. It is overridden at build
-// time via -ldflags "-X github.com/lzylipu/ikuaiview/internal/version.Version=…"
-// so /api/health always reports the version that is actually running.
+// Package version carries the build version string.
+//
+// The Docker build overwrites this file with a const taken from the repository
+// VERSION file, so /api/health always reports the version that is running.
+// A plain `go build` keeps the "dev" default.
 package version
 
-// Version is replaced by the Docker build (see Dockerfile). "dev" means the
-// binary was compiled without a version stamp.
+// Version is replaced by the Docker build (see Dockerfile).
 var Version = "dev"
