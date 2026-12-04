@@ -11,7 +11,7 @@ RUN V=$(tr -d ' \r\n' < VERSION) \
  && printf 'package version\n\n// Version is written by the Docker build from the VERSION file.\nconst Version = "%s"\n' "$V" > internal/version/version.go \
  && CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/ikuaiview ./cmd/ikuaiview
 
-FROM alpine:3.21
+FROM alpine:3.24
 LABEL org.opencontainers.image.title="iKuaiView" \
       org.opencontainers.image.description="Self-contained iKuai collector, SQLite storage and Vue dashboard" \
       org.opencontainers.image.source="https://github.com/lzylipu/ikuaiview" \
