@@ -1,19 +1,17 @@
+# 构建上下文只需要三样东西：Go 源码、go.mod/go.sum、预编译的 dist。
 .git
 .github
 .gitignore
+.dockerignore
 .env
 .env.*
 !.env.example
-README.md
-README.en.md
 LICENSE
-scripts
-prometheus
-prometheus-data
-grafana-data
-grafana-dashboards
-grafana-provisioning
-__pycache__
-*.pyc
 *.md
+docs
+data
+*.db
+*.db-shm
+*.db-wal
+settings.json
 dist.bad-sed

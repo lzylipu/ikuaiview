@@ -1,390 +1,216 @@
-# 📊 iKuaiView
+# 🛡️ iKuaiView — 爱快单容器看板
 
-**iKuai（爱快）只读监控看板 · 局域网 / 反代公网均可部署**
+> 一个容器搞定：直连爱快只读 API 采集 → SQLite 落盘 → Vue 看板展示。
 
-  `ikuai-exporter + Prometheus + Web 看板 → 一套 Compose 模板直接跑`
+[**🇬🇧 English**](README_EN.md) ・ [部署文档](docs/SINGLE-CONTAINER.md)
 
----
-
-[English](./README_EN.md) | 中文
-
-## ✨ 核心特性
-
-- 🖥️ **系统状态** — CPU / 内存 / 运行时长 / 固件版本 / 在线终端数
-- 🌐 **WAN / PPPoE** — 公网 IP、网关、WAN DNS、线路状态、拨号时长
-- 📈 **实时 + 历史流量** — 实时上下行，Prometheus 1 小时 / 24 小时曲线
-- 📦 **用量与连接** — 本月/累计用量、总连接 / TCP / UDP / ICMP
-- 🧩 **网络服务** — DHCP、端口转发、四路 TCP 延迟探测
-- 📱 **在线终端表** — 名称 / IP / MAC / 速率 / 流量 / 连接数
-- 🎨 **主题** — 跟随系统 / 暗色 / 亮色
-- 📐 **响应式对齐** — 移动端 cabinet 卡片网格自动对齐 baseline，数值统一 `tabular-nums` 等宽对位，桌面与移动两套断点不漂移
-- 🔒 **只读** — 服务端只接受 GET、WS 不读入站 frame，不改路由器配置；可安全反代至公网
-- 🐳 **官方三件套模板** — exporter + Prometheus + 看板，复制即可部署
+![status](https://img.shields.io/badge/status-active-success)
+![license](https://img.shields.io/badge/license-MIT-blue)
+![go](https://img.shields.io/badge/Go-1.24-00ADD8?logo=go)
+![docker](https://img.shields.io/badge/image-27MB-2496ED?logo=docker)
+![firmware](https://img.shields.io/badge/iKuai-4.0.318-3f8cff)
 
 ---
 
-## 🏗️ 架构
+## 📖 简介 / Overview
 
-```text
-iKuai（只读 API）
-   ├─ ① jakes/ikuai-exporter   实时 metrics（:9090）
-   ├─ ② prom/prometheus        WAN 历史时序
-   └─ ③ lzylipu/ikuaiview      看板 + 网关（主机 :3000）
-```
+iKuaiView 把原本「ikuai-exporter + Prometheus + 看板」三件套压成一个容器：**Go 后端直连爱快只读 HTTP API**，自己算速率、自己写 SQLite、自己托管前端静态文件。没有 exporter、没有 Prometheus、没有 nginx，也没有用户登录。
 
-| 容器 | 镜像 | 主机端口 | 作用 |
-|:-----|:-----|:---------|:-----|
-| ① `ikuai-exporter` | `jakes/ikuai-exporter:latest` | **9191** | 采集爱快实时指标 |
-| ② `ikuai-prometheus` | `prom/prometheus:latest` | **9192** | 存储 WAN 历史 |
-| ③ `ikuaiview` | `lzylipu/ikuaiview:latest` | **3000** | Web 看板（替代 Grafana） |
+适配爱快 **4.0.318**（x64）。旧版三件套在 4.0.310+ 上 CPU / 内存 / 磁盘采不到，本项目重写了数据采集层，不再依赖 `jakes/ikuai-exporter`。
+
+It collapses the old 3-container stack (exporter + Prometheus + dashboard) into a **single 27 MB container**: a Go backend talks to the iKuai read-only HTTP API directly, computes rates itself, persists to SQLite, and serves the prebuilt Vue dashboard.
 
 ---
 
-## 📁 推荐目录结构（通用）
+## ✨ 特性 / Features
 
-任意机器上都用相对路径，**不要写死个人 NAS 路径**：
-
-```text
-ikuaiview/                      # 或你自己的目录名
-├── docker-compose.yml          # 官方三件套模板
-├── .env                        # 本地凭据（勿提交）
-├── .env.example                # 凭据模板
-├── prometheus/
-│   └── prometheus.yml          # Prometheus 抓取模板
-└── prometheus-data/            # 运行时自动生成的时序数据
-```
-
-群晖 / NAS 示例（路径请换成你自己的）：
-
-```text
-/volumeX/docker/ikuaiview/
-├── docker-compose.yml
-├── .env
-├── prometheus/prometheus.yml
-└── prometheus-data/
-```
+- 🐳 **单容器**：`docker compose up -d` 即完成，镜像 27 MB（alpine + 静态 Go 二进制，无 CGO）
+- 📊 **实时看板**：WebSocket 推送，10 秒一轮；速率曲线 1 小时 / 24 小时
+- 🖥️ **系统状态**：CPU、内存、磁盘、运行时长、固件版本（真实采集，非估算）
+- 🌐 **WAN 详情**：PPPoE 拨号时长 / 连接时间、公网 IP、网关、DNS、ISP、上下行累计
+- 📶 **终端列表**：每台设备的实时速率与累计流量，名称/MAC 由 DHCP 租约 + ARP 按 IP 纠正
+- 🔌 **网络服务**：DHCP 地址池余量、端口转发规则
+- 🩺 **延迟探测**：阿里 DNS / Google DNS / GitHub / YouTube 四个固定目标，颜色分级
+- 🗄️ **自动收敛的存储**：只存看板真正读的数据，按自然日 48–72 小时滚动，每天 03:00 清理
+- ⚙️ **网页配置**：右上角齿轮 → `/admin`，改完即生效，无需重启容器
+- 🔓 **无账号体系**：局域网自用设备，开箱即用
 
 ---
 
-## 🚀 快速开始（官方部署模板）
+## 🚀 快速开始 / Quick Start
 
-### ① 准备目录与配置
+### 前置条件
 
-```bash
-# 方式 A：直接 clone 本仓库
-git clone https://github.com/lzylipu/ikuaiview.git
-cd ikuaiview
-sh scripts/bootstrap.sh
+- 一台能访问爱快管理页的 Linux / NAS / 软路由（x86_64 或 arm64）
+- Docker 20.10+（`docker compose` 或 `docker-compose` 均可）
+- 爱快管理页里建一个**只读账号**（系统设置 → 用户管理），并放行该账号的 API 权限
 
-# 方式 B：自建目录
-mkdir -p ikuaiview/prometheus ikuaiview/prometheus-data
-cd ikuaiview
-# 放入 docker-compose.yml、prometheus/prometheus.yml、.env
-```
-
-### ② `.env`（只放本地，勿提交）
-
-```env
-IKUAI_URL=http://192.168.1.1
-IKUAI_USERNAME=api
-IKUAI_PASSWORD=change-me
-```
-
-> ⚠️ 使用 **iKuai 只读账号**。不要把真实密码写进 compose 或 Git。
-
-### ③ `prometheus/prometheus.yml`（首次必须存在）
-
-```yaml
-global:
-  scrape_interval: 30s
-  evaluation_interval: 30s
-
-scrape_configs:
-  - job_name: ikuai
-    static_configs:
-      - targets:
-          - ikuai-exporter:9090
-```
-
-> 目标是 **Compose 服务名 + 容器端口 9090**，不是主机映射端口 9191。
-> `scrape_interval` 推荐 30s（仓库 prometheus/prometheus.yml 与 scripts/bootstrap.sh 默认值；过短会放大对爱快 API 的登录/调用频率）。
-
-### ④ `docker-compose.yml`（官方模板）
-
-下面这套就是推荐给所有人直接用的模板（仓库根目录已同步）：
-
-```yaml
-version: "3.8"
-
-services:
-  # ===== 1. ikuai-exporter: 采集器 =====
-  ikuai-exporter:
-    image: jakes/ikuai-exporter:latest
-    container_name: ikuai-exporter
-    restart: always
-    environment:
-      IKUAI_URL: "${IKUAI_URL}"
-      IKUAI_USERNAME: "${IKUAI_USERNAME}"
-      IKUAI_PASSWORD: "${IKUAI_PASSWORD}"
-      IKUAI_MODULES: "sysStat,lanDevice,interfaceInfo"
-      IKUAI_INSECURE_SKIP: "true"
-      IKUAI_LEVEL: "info"
-    ports:
-      - "9191:9090"
-    networks:
-      - ikuai-monitor
-
-  # ===== 2. Prometheus: 时序数据库 =====
-  prometheus:
-    image: prom/prometheus:latest
-    container_name: ikuai-prometheus
-    restart: always
-    user: "root"   # 避免挂载目录无写权限导致 panic
-    volumes:
-      # 通用相对路径；NAS 可改成自己的绝对路径
-      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
-      - ./prometheus-data:/prometheus
-    command:
-      - "--config.file=/etc/prometheus/prometheus.yml"
-      - "--storage.tsdb.path=/prometheus"
-      - "--storage.tsdb.retention.time=30d"
-      - "--web.enable-lifecycle"
-    ports:
-      - "9192:9090"
-    depends_on:
-      - ikuai-exporter
-    networks:
-      - ikuai-monitor
-
-  # ===== 3. ikuaiview: 看板（替代 Grafana）=====
-  ikuaiview:
-    # Docker Hub 默认；也可：ghcr.io/lzylipu/ikuaiview:latest
-    image: ${IKUAIVIEW_IMAGE:-lzylipu/ikuaiview:latest}
-    container_name: ikuaiview
-    restart: always
-    environment:
-      IKUAI_URL: "${IKUAI_URL}"
-      IKUAI_USERNAME: "${IKUAI_USERNAME}"
-      IKUAI_PASSWORD: "${IKUAI_PASSWORD}"
-      # 容器内互访必须用服务名，不要写宿主机 IP
-      IKUAI_EXPORTER_URL: "http://ikuai-exporter:9090"
-      PROMETHEUS_URL: "http://prometheus:9090"
-      IKUAI_PORT: "3000"
-    ports:
-      # 默认 3000；若要 91xx 习惯可改为 "9193:3000"
-      - "3000:3000"
-    depends_on:
-      - ikuai-exporter
-      - prometheus
-    networks:
-      - ikuai-monitor
-
-networks:
-  ikuai-monitor:
-    driver: bridge
-```
-
-### ⑤ 启动
-
-```bash
-docker-compose pull
-docker-compose up -d
-```
-
-| 服务 | 访问地址 |
-|:-----|:---------|
-| **看板 iKuaiView** | `http://<主机IP>:3000` |
-| exporter | `http://<主机IP>:9191/metrics` |
-| Prometheus | `http://<主机IP>:9192` |
-
-打开看板后请等待 **10–15 秒** 让 WebSocket 首包到达。
-
-### ⑥ 验证
-
-```bash
-docker-compose ps
-curl -fsS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:3000/
-curl -fsS http://127.0.0.1:9191/metrics | head
-curl -fsS http://127.0.0.1:9192/-/ready
-curl -fsS http://127.0.0.1:3000/api/health
-```
-
----
-
-## 📦 镜像
-
-| 仓库 | 镜像 |
-|:-----|:-----|
-| **Docker Hub（默认）** | `lzylipu/ikuaiview:latest` |
-| GHCR（同步） | `ghcr.io/lzylipu/ikuaiview:latest` |
-
-```bash
-docker pull lzylipu/ikuaiview:latest
-# 或
-docker pull ghcr.io/lzylipu/ikuaiview:latest
-```
-
-CI：`.github/workflows/docker-publish.yml`（`main` / `v*` / 手动）同时推送 Docker Hub + GHCR。
-
----
-
-## ⚙️ 配置说明
-
-### 环境变量（`.env`）
-
-| 变量 | 必填 | 说明 |
-|:-----|:----:|:-----|
-| `IKUAI_URL` | ✅ | 爱快 Web/API 地址，如 `http://192.168.1.1` |
-| `IKUAI_USERNAME` | ✅ | 只读 API 用户名 |
-| `IKUAI_PASSWORD` | ✅ | 只读 API 密码（仅本地 `.env`） |
-| `IKUAIVIEW_IMAGE` | ❌ | 默认 `lzylipu/ikuaiview:latest` |
-
-### 端口一览
-
-| 服务 | 主机端口 | 容器端口 |
-|:-----|:---------|:---------|
-| iKuaiView | 3000 | 3000 |
-| exporter | 9191 | 9090 |
-| Prometheus | 9192 | 9090 |
-
-> ⚠️ `3000` / `9191` / `9192` 建议只 bind 到内网接口或仅本机（`127.0.0.1:3000` + 反代到公网），避免直接 publish 到公网。公网入口应通过反代 + 鉴权暴露。
-
-### 路径说明
-
-| 挂载 | 通用写法 | 说明 |
-|:-----|:---------|:-----|
-| Prometheus 配置 | `./prometheus/prometheus.yml` | 只读挂载 |
-| Prometheus 数据 | `./prometheus-data` | 可写数据目录 |
-
-若你在群晖等环境坚持绝对路径，只需改 volumes，例如：
-
-```yaml
-- /volumeX/docker/ikuaiview/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
-- /volumeX/docker/ikuaiview/prometheus-data:/prometheus
-```
-
-其余服务定义保持不变。
-
----
-
-## 📡 数据来源
-
-| 面板内容 | 数据源 |
-|:---------|:-------|
-| CPU / 内存 / 实时速率 / 终端 / 连接数 | `ikuai-exporter` |
-| WAN 1h / 24h 曲线 | Prometheus |
-| PPPoE / DHCP / 端口转发 / 本月用量 | iKuai 只读 API |
-| 延迟 | 看板容器 TCP connect RTT（非 ICMP） |
-
-**不会** 调用 iKuai 写接口。
-
----
-
-## 🛠️ 运维
-
-```bash
-docker-compose logs -f ikuaiview
-docker-compose logs -f ikuai-exporter
-docker-compose logs -f prometheus
-docker-compose restart ikuaiview
-docker-compose up -d
-docker-compose down
-```
-
----
-
-## 🧯 故障排查
-
-| 现象 | 处理 |
-|:-----|:-----|
-| 页面一直 0 / — | 等 10–15 秒后硬刷新 |
-| exporter 起不来 | 检查 `.env` 爱快地址/只读账号 |
-| 历史曲线空白 | 确认 `prometheus.yml` 目标为 `ikuai-exporter:9090` |
-| Prometheus 无写权限 | 已用 `user: root`；确认 `prometheus-data` 可写 |
-| 容器互访失败 | 内部 URL 用服务名，不要写宿主机 IP |
-| 拉不到镜像 | `docker pull lzylipu/ikuaiview:latest` 或改用 GHCR 镜像 |
-
----
-
-## 🔐 安全
-
-- 看板服务端**只接受 GET 请求**（无 POST/PUT/DELETE），WS 不读入站 frame，**后端不可被外部写入**
-- 仅在受控局域网 / VPN / 反代后暴露 `:3000`
-- **走公网反代时**：必须前置鉴权（反代 BasicAuth / OAuth / mTLS），并加 `X-Frame-Options: DENY`、`Content-Security-Policy: default-src 'self'; connect-src 'self' ws: wss:; img-src 'self' data:; style-src 'self' 'unsafe-inline'`、`X-Content-Type-Options: nosniff` 等响应头
-- 入站 query 参数经白名单净化后才参与下游 PromQL 构造（防 PromQL 注入，见 `gateway.py /api/traffic`）
-- `/api/config` 已脱敏：不返内网拓扑 / 凭据用户名 / `accept_invalid_certs` 状态
-- 服务**不发** `Access-Control-Allow-Origin: *`（同源策略默认即足够，防跨站读）
-- **静态资源路径穿越防御**：所有未匹配 REST 端点的请求先做规范化 + 父目录校验（`os.path.abspath` 后强制仍在 `/app/dist/` 之下）；空字节、绝对路径、Windows 风格分隔符、敏感后缀（`.py/.db/.env/.yml/.bak` 等）一律 `403 Forbidden`，杜绝 `../` 逃逸与容器内任意文件读取
-- 使用只读爱快账号
-- **永不提交** 真实 `.env`（已被 `.gitignore` + `.dockerignore` 排除）
-- Issue / 截图不要贴密码和内网资产明细
-
----
-
-## 🤝 贡献
-
-欢迎 Issue / PR。提交前确认：
-
-1. 无真实密码 / 私有路径 / 内网资产
-2. `docker-compose config` 可通过
-3. 文档模板可在干净目录复现
-
----
-
-## 📄 License
-
-[MIT](./LICENSE)
-
----
-
-## 🧩 前端源码 / Frontend Source
-
-生产 Docker 镜像使用根目录预构建 `dist/` + `gateway.py`（Alpine，无需 Node）。
-
-如需二次开发或自行编译：
-
-```bash
-cd frontend
-pnpm install
-pnpm build
-# 将 frontend/dist 同步到仓库根 dist/ 后提交，或本地 docker build
-```
-
-当前看板 UI 对应测试验收版本 **v035**（WAN 行高统一、已移除无用「线路」状态块；曲线 live 窗口跟随 1H/24H）。
-
-## 🙏 致谢
-
-- 采集：`jakes/ikuai-exporter`
-- 时序：[Prometheus](https://prometheus.io/)
-- 前端：Vue 3 生态
-
-网关对接、数据契约与面板信息架构由本项目独立维护。
-
----
-
----
-
-# 🌐 English
-
-📖 **Full English documentation**: **[README_EN.md](./README_EN.md)**
-
-## 🚀 One-shot
+### 方式一：Compose（推荐）
 
 ```bash
 git clone https://github.com/lzylipu/ikuaiview.git
 cd ikuaiview
-sh scripts/bootstrap.sh
-# edit .env with iKuai read-only credentials
-docker-compose pull
-docker-compose up -d
-# board: http://<host>:3000
+
+cp .env.example .env
+nano .env          # 填 IKUAI_URL / IKUAI_USERNAME / IKUAI_PASSWORD
+
+mkdir -p data
+docker compose up -d
 ```
 
-## 📦 Image
+访问 `http://<主机IP>:3000`。
 
-- Docker Hub: `lzylipu/ikuaiview:latest`
-- GHCR: `ghcr.io/lzylipu/ikuaiview:latest`
+> 新版 Docker 用 `docker compose`，老版本用 `docker-compose`，两者都能直接跑本仓库的 `docker-compose.yml`。
 
-## 📄 License
+### 方式二：docker run
 
-[MIT](./LICENSE)
+```bash
+docker run -d --name ikuaiview --restart always \
+  -p 3000:3000 \
+  -e IKUAI_URL=https://10.10.0.1 \
+  -e IKUAI_USERNAME=api \
+  -e IKUAI_PASSWORD=your-password \
+  -e IKUAI_INSECURE_SKIP=true \
+  -e TZ=Asia/Shanghai \
+  -v $(pwd)/data:/data \
+  lzylipu/ikuaiview:latest
+```
+
+### 方式三：本地构建镜像
+
+```bash
+# 单架构，构建完直接打本地 tag
+docker build -t ikuaiview:local .
+
+# 多架构（需要 buildx，先建一次 builder）
+docker buildx create --name ikuai-builder --use --bootstrap
+docker buildx build \
+  --platform linux/amd64,linux/arm64 \
+  -t lzylipu/ikuaiview:latest \
+  --push .
+```
+
+构建产物约 27 MB，两阶段：`golang:1.24-alpine` 编出静态二进制 → 拷进 `alpine:3.21`。
+
+---
+
+## ⚙️ 配置 / Configuration
+
+环境变量**只在首次启动时生效**，写入 `./data/settings.json`；之后请在 `/admin` 页面修改，改完热生效。
+
+| 变量 / Variable | 默认 / Default | 说明 / Description |
+|---|---|---|
+| `IKUAI_URL` | — | 爱快地址，如 `https://10.10.0.1` |
+| `IKUAI_USERNAME` | — | 只读账号用户名 |
+| `IKUAI_PASSWORD` | — | 只读账号密码 |
+| `IKUAI_INSECURE_SKIP` | `false` | 允许自签证书（爱快 4.0.310+ 管理页强制 HTTPS，通常需要 `true`） |
+| `IKUAI_PORT` | `3000` | 容器内监听端口 |
+| `TZ` | `Asia/Shanghai` | 时区，影响清理时间与时间显示 |
+| `IKUAIVIEW_DATA_DIR` | `/data` | SQLite 与 `settings.json` 存放目录 |
+| `IKUAIVIEW_ASSET_DIR` | `./dist` | 前端静态文件目录 |
+| `IKUAIVIEW_POLL_SECONDS` | `10` | 采集间隔（秒） |
+
+### 网页配置（`/admin`）
+
+看板右上角、主题切换按钮右边的齿轮图标进入：
+
+- **连接状态**：爱快在线、固件版本、WAN 地址、终端数、最后采集时间
+- **iKuai 连接**：主机 / 端口 / HTTPS / 账号 / 密码 / 自签证书，带「测试连接」
+- **采集与数据保留**：轮询间隔、探测间隔、保留策略（固定 48–72 小时，不可调）
+- **数据存储**：库大小、各表行数、上次清理、下次清理时间
+
+---
+
+## 🗄️ 数据存储 / Storage
+
+只存**看板真正会读**的数据，其余全部实时采集：
+
+| 表 | 内容 |
+|---|---|
+| `interface_samples` | 各接口速率/累计采样（速率曲线唯一数据源） |
+| `traffic_gaps` | 采集中断区间（避免把断档当成 0 流量） |
+| `counter_checkpoints` | 计数器基线，用于识别爱快重启 |
+| `device_identity` | IP → 名称 / 真实 MAC 缓存 |
+| `device_overrides` | 用户自定义设备名 |
+
+保留策略：**按自然日保留 48–72 小时，每天 03:00 清理一次**。凌晨 3 点清理时删掉「今天零点往前 2 天」之前的数据，所以库里始终有 2～3 个自然日。稳态库大小约 1–3 MB，一年也长不到 100 MB。
+
+---
+
+## 📁 项目结构 / Project Structure
+
+```
+ikuaiview/
+├── cmd/ikuaiview/          # 程序入口：装配 config / storage / collector / httpapi
+├── internal/
+│   ├── config/             # 设置读写、校验、环境变量播种
+│   ├── ikuai/              # 爱快只读 API 客户端、解析、延迟探测、设备身份
+│   ├── collector/          # 采集循环、重启检测、每日清理、WS 广播
+│   ├── storage/            # SQLite 建表 / 采样 / 清理 / 设备缓存
+│   ├── domain/             # 快照领域模型
+│   └── httpapi/            # REST + WebSocket + 静态资源
+├── dist/                   # 预编译前端（冻结产物，服务端直接托管）
+├── docs/SINGLE-CONTAINER.md
+├── Dockerfile
+└── docker-compose.yml
+```
+
+> `dist/` 是**冻结的预编译产物**，与看板实际显示完全一致，仓库内不提供可重新编译它的 Vue 源码（历史源码见提交 `0497411`）。前端改动请直接改 `dist/assets/` 下的独立文件。
+
+---
+
+## 🔌 接口 / API
+
+无鉴权，仅监听局域网。
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| `GET` | `/api/health` | 健康检查 |
+| `GET` | `/api/status` | 系统/网关/终端快照 |
+| `GET` | `/api/traffic?range=1H` / `24H` | 速率曲线 |
+| `GET` | `/api/storage` | 库大小、行数、清理时间 |
+| `POST` | `/api/storage/prune` | 立即清理 |
+| `GET` / `PUT` | `/api/config` | 读取/部分更新设置 |
+| `POST` | `/api/config/test-connection` | 测试爱快连通性 |
+| `GET` | `/api/devices` | 终端列表 |
+| `GET` / `PUT` | `/api/probes` | 延迟目标 |
+| `WS` | `/ws` | 实时推送 `snapshot` / `update` / `connection_status` |
+
+---
+
+## 🔧 故障排查 / Troubleshooting
+
+| 现象 / Symptom | 处理 / Fix |
+|---|---|
+| 打开是空白页 / 404 | 确认 `IKUAIVIEW_ASSET_DIR=./dist`，镜像内 `/app/dist` 存在 |
+| 连接测试失败 `x509` / 证书错误 | `/admin` 勾选「允许自签证书」，或设 `IKUAI_INSECURE_SKIP=true` |
+| 登录返回 `code 1003 Access denied` | 该接口未对只读账号放行；本项目只用白名单接口（`sysstat` / `homepage` / `monitor_iface` / `monitor_lanip` / `dhcp_server` / `dhcp_lease` / `arp` / `dnat`） |
+| CPU / 内存一直是 0 | 确认爱快 ≥ 4.0.318；旧版 exporter 采不到，本项目的 `sysstat` 采集不依赖它 |
+| 时区差 8 小时 | 容器必须带 `TZ=Asia/Shanghai` |
+| 端口被占 | 改 compose 的 `"3000:3000"` 左侧，右侧保持 3000 |
+| 数据想清空重来 | 停容器 → 删 `./data` → 重启，会自动重建 |
+
+---
+
+## 🧪 测试 / Testing
+
+```bash
+go vet ./...
+go test ./...
+gofmt -l ./cmd ./internal
+```
+
+覆盖：清理策略（自然日边界 / 03:00 触发）、时长格式化、版本回退、爱快响应解析、设备去重与 IP 优先匹配、延迟目标定义。
+
+---
+
+## 📄 许可证 / License
+
+[MIT](LICENSE) — 与原项目一致。
+
+---
+
+## 🙏 鸣谢 / Acknowledgments
+
+- 前端看板 UI 来自原项目 [lzylipu/ikuaiview](https://github.com/lzylipu/ikuaiview) 的历史版本，保持原样未改动
+- 采集逻辑参考原 `gateway.py` 的口径（延迟目标、用量统计、设备名称纠正）

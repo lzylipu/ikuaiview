@@ -10,7 +10,12 @@
     <title>iKuaiView — iKuai 网络看板</title>
     <script type="module" crossorigin src="/assets/index-RXv015.js"></script>
     <link rel="modulepreload" crossorigin href="/assets/vue-DiiQAlk-.js">
-    <link rel="stylesheet" crossorigin href="/assets/index-D8Gte3LU.css">
+    <link rel="stylesheet" crossorigin href="/assets/index-D8Gte3LU.css" />
+    <!-- 右上角「配置」入口（独立脚本，不改动下面任何前端产物） -->
+    <script type="module" crossorigin src="/assets/config-entry.js"></script>
+    <!-- 显示修正：版本号长短、窄窗口排版（独立文件，覆盖在原有样式之后） -->
+    <link rel="stylesheet" href="/assets/display-fix.css" />
+    <script type="module" crossorigin src="/assets/display-fix.js"></script>
   </head>
   <body>
     <div id="app"></div>

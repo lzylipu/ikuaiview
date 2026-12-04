@@ -1,6 +1,6 @@
 # 自动依赖更新
 # - GitHub Actions 版本
-# - Docker base image (python:3.13-alpine)
+# - Docker base image (golang:1.24-alpine / alpine:3.21)
 version: 2
 updates:
   - package-ecosystem: "github-actions"

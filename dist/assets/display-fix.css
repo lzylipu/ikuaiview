@@ -1,0 +1,58 @@
+/* iKuaiView 显示修正 —— 由后端单独提供，不改动 dist 里任何原有文件。
+ * 注意：原 dist 的样式表里有大量同级 !important 规则，选择器必须写到
+ * 5 个以上类名（再配 html body）才能稳定压过去。 */
+
+/* 1. 版本号与运行时长都按原版前端走：字号不动、栅格不动，超宽由原版的
+ *    .truncate 出省略号（与 GitHub 最后一版 0497411 的行为一致）。 */
+
+/* 2. 桌面端「非满屏」布局下设备表塌陷只剩表头：
+ *    原始 CSS 只在 (min-width:821) and (min-height:700) and (min-aspect-ratio:4/3)
+ *    时把栅格撑满视口；其余情况 devices-card 没有高度来源，flex:1 1 0 的
+ *    表格容器被压成 0。这里给它在那些情况下补回最小高度。 */
+@media (min-width: 821px) and (max-height: 699px),
+       (min-width: 821px) and (max-aspect-ratio: 1.3331) {
+  html body .card.devices-card {
+    min-height: 420px !important;
+  }
+  html body .card.devices-card .device-table-wrap {
+    min-height: 360px !important;
+    flex: 1 1 auto !important;
+  }
+}
+
+/* 3. DNS 那两个地址原来是横向并排，卡片一窄就顶出边框、压到旁边的
+ *    「已记录用量」上（手机端最明显）。窄屏下改成上下两行右对齐。 */
+@media (max-width: 1160px) {
+  html body .wan-pppoe-card .rate-box.identity-dns .rate-num.mono.dns-list {
+    flex-direction: column !important;
+    flex-wrap: nowrap !important;
+    align-items: flex-end !important;
+    justify-content: center !important;
+    gap: 1px !important;
+    line-height: 1.15 !important;
+    min-width: 0 !important;
+  }
+  html body .wan-pppoe-card .rate-box.identity-dns .rate-num.mono.dns-list .dns-tag {
+    display: block !important;
+    max-width: 100% !important;
+    white-space: nowrap !important;
+    text-align: right !important;
+    font-size: 0.72rem !important;
+    line-height: 1.15 !important;
+  }
+}
+
+/* 4. 桌面端窄列（821–1160px）时身份行是 3 栏栅格，DNS 只有 1 栏宽，
+ *    两个地址放不下；让它独占一整行。 */
+@media (min-width: 821px) and (max-width: 1399px) {
+  /* 3 栏改成 2 栏：否则每栏只有 ~100px，公网 IP / 网关会被截成 "42.224.1…" */
+  html body .wan-pppoe-card.card {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+  html body .wan-pppoe-card .rate-box.identity-rate.identity-dns {
+    grid-column: 1 / -1 !important;
+    flex: 1 1 100% !important;
+    margin-left: 0 !important;
+    justify-content: space-between !important;
+  }
+}

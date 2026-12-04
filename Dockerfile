@@ -1,26 +1,23 @@
-FROM python:3.13-alpine
+FROM golang:1.24-alpine AS backend-build
+WORKDIR /src
+COPY go.mod go.sum ./
+RUN go mod download
+COPY cmd/ ./cmd/
+COPY internal/ ./internal/
+RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/ikuaiview ./cmd/ikuaiview
 
+FROM alpine:3.21
 LABEL org.opencontainers.image.title="iKuaiView" \
-      org.opencontainers.image.description="Read-only iKuai LAN dashboard gateway + UI" \
+      org.opencontainers.image.description="Self-contained iKuai collector, SQLite storage and Vue dashboard" \
       org.opencontainers.image.source="https://github.com/lzylipu/ikuaiview" \
       org.opencontainers.image.licenses="MIT"
-
 WORKDIR /app
-
-# Gateway + prebuilt static dashboard (no frontend toolchain required at runtime)
-COPY gateway.py .
+RUN apk add --no-cache ca-certificates tzdata && mkdir -p /data
+COPY --from=backend-build /out/ikuaiview /usr/local/bin/ikuaiview
 COPY dist ./dist
-
-RUN chmod +x gateway.py \
- && mkdir -p /data
-
-ENV IKUAI_PORT=3000 \
-    TZ=Asia/Shanghai \
-    IKUAIVIEW_DATA_DIR=/data
+ENV IKUAI_PORT=3000 TZ=Asia/Shanghai IKUAIVIEW_DATA_DIR=/data IKUAIVIEW_ASSET_DIR=./dist
 EXPOSE 3000
-
-# 看板自身 /api/health 端点返 200 即视为健康；不依赖外部 iKuai/exporter
+VOLUME ["/data"]
 HEALTHCHECK --interval=30s --timeout=3s --start-period=10s --retries=3 \
-  CMD python -c "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:${IKUAI_PORT}/api/health',timeout=2).status==200 else 1)"
-
-ENTRYPOINT ["./gateway.py"]
+  CMD wget -q -O /dev/null http://127.0.0.1:3000/api/health || exit 1
+ENTRYPOINT ["/usr/local/bin/ikuaiview"]

@@ -1,5 +1,42 @@
 # Changelog
 
+## v1.0.0 — 2026-12-05
+
+### 🏗️ 架构：三容器 → 单容器
+
+- 移除 `jakes/ikuai-exporter` + `prom/prometheus`，改为 Go 后端直连爱快只读 HTTP API（`/Action/call`）
+- 移除 `gateway.py`（约 10 万字符 Python 网关）、`prometheus/`、`scripts/bootstrap.sh`
+- 单个 27 MB 镜像：`golang:1.24-alpine` 静态编译 → `alpine:3.21` 运行；无 CGO、无 Python、无 nginx
+- 采集结果落 SQLite（`modernc.org/sqlite`），前端静态文件由 Go 进程直接托管
+
+### 📡 采集（适配爱快 4.0.318）
+
+- `sysstat TYPE=verinfo,cpu,memory,disk,stream,uptime` → CPU / 内存 / 磁盘 / 上下行 / 运行时长 / 固件版本
+- `homepage TYPE=all` → PPPoE 拨号时长与连接时间、ISP、DNS、连接数分项、本月用量
+- `monitor_iface` / `monitor_lanip` → 接口速率与终端明细
+- `dhcp_server` / `dnat` → DHCP 地址池余量、端口转发规则（60 秒 TTL）
+- `dhcp_lease` + `arp` → 按 IP 纠正终端名称与真实 MAC，落 `device_identity` 缓存
+
+### 🗄️ 存储收敛
+
+- 只保留 `interface_samples` / `traffic_gaps` / `counter_checkpoints` / `device_identity` / `device_overrides`
+- 删除 `system_samples` / `device_samples` / `isp_samples` / `traffic_rollups` 并 VACUUM（8.0 MB → 0.72 MB）
+- 保留策略：按自然日 48–72 小时，每天 03:00 清理一次（自然日对齐，约 51 小时数据）
+
+### 🎨 前端（冻结产物，未重编译）
+
+- `dist/` 与历史版本逐字节一致，仅 `index.html` 增加 3 行引用
+- 新增 `dist/assets/config-entry.js`：右上角齿轮按钮 → `/admin`
+- 新增 `dist/admin.html`：后端直接托管的独立配置页（无 Vue 路由改动）
+- 新增 `dist/assets/display-fix.css` / `display-fix.js`：窄窗口 WAN 排版修正 + 系统卡片路由器图标
+- 运行时长格式对齐旧版 `_fmt_duration_cn`：`1天5小时` / `3小时12分`
+
+### 🔌 接口
+
+- REST：`/api/health`、`/api/status`、`/api/traffic`、`/api/storage`、`/api/storage/prune`、`/api/config`、`/api/config/test-connection`、`/api/devices`、`/api/probes`
+- WebSocket：`/ws` 推送 `snapshot` / `update` / `connection_status`
+- 无鉴权（单机自用），用于替代旧版 `/api/auth/*` 登录体系
+
 ## v0.37.2 — 2026-08-06
 
 ### UI（仅移动端）

@@ -1,37 +1,33 @@
-# secrets & local env
+# 🔐 本地配置与密钥 / local secrets
 .env
 .env.local
 .env.*.local
 
-# runtime data (created on first start)
-prometheus-data/
+# 💾 运行时数据（首次启动自动生成）/ runtime data
+data/
 grafana-data/
 *.db
+*.db-shm
+*.db-wal
+settings.json
 
-# python
-__pycache__/
-*.py[cod]
-*.egg-info/
-.venv/
-venv/
+# 🐳 构建产物 / build output
+ikuaiview
+/binary/
+dist.bad-sed/
 
-# editor / OS
+# 🧰 编辑器与系统文件 / editor & OS
 .DS_Store
 .idea/
 .vscode/
 *.swp
 *~
-
-# accidental build leftovers
-dist.bad-sed/
 *.log
 
-# frontend toolchain
-frontend/node_modules/
-frontend/dist/
-**/.vite/
-*.bak*
-.DS_Store
+# 🧪 Go 测试临时文件 / Go scratch
+*.test
+*.out
+coverage.txt
 
 # local publish scratch
 /tmp/
