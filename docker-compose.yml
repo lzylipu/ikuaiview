@@ -1,26 +1,32 @@
+# iKuaiView 单容器部署模板 / single-container deployment template
+#
+#   docker compose up -d
+#
+# 起来后打开 http://<主机IP>:3000 ，点右上角的齿轮进 /admin 填爱快地址和账号，
+# 填完立即生效。端口、时区、数据目录的默认值都写在镜像里，不需要额外环境变量。
+#
+# Open http://<host-ip>:3000 after it starts, click the gear icon and fill in the
+# iKuai address and credentials — it applies immediately. Port, timezone and data
+# directory defaults are baked into the image, no extra environment is required.
+
 services:
   ikuaiview:
     image: ${IKUAIVIEW_IMAGE:-lzylipu/ikuaiview:latest}
     container_name: ikuaiview
     restart: always
-    environment:
-      # 首次启动的初始值；之后可在右上角「配置」中修改并持久化到 ./data
-      IKUAI_URL: "${IKUAI_URL}"
-      IKUAI_USERNAME: "${IKUAI_USERNAME}"
-      IKUAI_PASSWORD: "${IKUAI_PASSWORD}"
-      IKUAI_INSECURE_SKIP: "${IKUAI_INSECURE_SKIP:-false}"
-      IKUAI_PORT: "3000"
-      TZ: "Asia/Shanghai"
-      IKUAIVIEW_DATA_DIR: "/data"
-      IKUAIVIEW_POLL_SECONDS: "${IKUAIVIEW_POLL_SECONDS:-10}"
-    volumes:
-      - ./data:/data
     ports:
       - "3000:3000"
-    # 日志只有启动和每小时一次保留策略执行，正常每年不到 2 MB；
-    # 这里限死上限，避免异常刷日志把磁盘塞满。
+    volumes:
+      - ./data:/data          # 数据库与 settings.json / database + settings.json
     logging:
       driver: "json-file"
       options:
         max-size: "10m"
         max-file: "3"
+
+    # ---- 可选：无界面部署（跳过 /admin，用环境变量做首次初始值）/ optional ----
+    # environment:
+    #   IKUAI_URL: "https://192.168.1.1"
+    #   IKUAI_USERNAME: "api"
+    #   IKUAI_PASSWORD: "change-me"
+    #   IKUAI_INSECURE_SKIP: "true"

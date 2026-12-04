@@ -141,7 +141,7 @@
     <div class="grid">
       <div class="field">
         <label for="f-host">主机地址</label>
-        <input id="f-host" class="mono" type="text" placeholder="10.10.0.1" autocomplete="off" />
+        <input id="f-host" class="mono" type="text" placeholder="192.168.1.1" autocomplete="off" />
       </div>
       <div class="field">
         <label for="f-port">端口</label>
@@ -165,7 +165,6 @@
       </div>
       <div class="field" style="justify-content: center; gap: 10px;">
         <label class="check"><input id="f-insecure" type="checkbox" /> 允许自签证书（HTTPS）</label>
-        <label class="check"><input id="f-http" type="checkbox" /> 允许明文 HTTP 连接</label>
       </div>
     </div>
     <div class="actions">
@@ -265,11 +264,9 @@
     $('f-user').value = cfg.router_username || '';
     $('f-pass').value = '';
     $('f-insecure').checked = !!cfg.accept_invalid_certs;
-    $('f-http').checked = !!cfg.allow_insecure_router_http;
     $('f-poll').value = cfg.poll_interval_secs;
     $('f-probe').value = cfg.probe_interval_secs;
     $('pass-sub').textContent = cfg.password_set ? '已设置（留空则不修改）' : '未设置';
-    $('btn-save-conn').disabled = true;
   }
 
   function loadConfig() {
@@ -332,7 +329,7 @@
     }).then(function (r) {
       return r.json().then(function (d) {
         if (!r.ok) throw new Error((d.error && d.error.message) || ('HTTP ' + r.status));
-        setMsg(msgId, okText + '（版本 ' + d.revision + '）', 'ok');
+        setMsg(msgId, okText, 'ok');
         return loadConfig().then(loadStorage);
       });
     }).catch(function (e) {
@@ -362,11 +359,9 @@
       if (d.success) {
         state.testOk = true;
         state.testFingerprint = fingerprint();
-        $('btn-save-conn').disabled = false;
         setMsg('conn-msg', '连接成功' + (d.version ? ' — iKuai ' + d.version : ''), 'ok');
       } else {
         state.testOk = false;
-        $('btn-save-conn').disabled = true;
         setMsg('conn-msg', '连接失败：' + (d.error || '未知错误'), 'err');
       }
     }).catch(function (e) {
@@ -375,24 +370,18 @@
   });
 
   $('btn-save-conn').addEventListener('click', function () {
-    if (!state.testOk || state.testFingerprint !== fingerprint()) {
-      setMsg('conn-msg', '请先测试连接（参数改动后需重新测试）', 'err');
-      return;
-    }
+    // 允许直接保存：先测过就提示「保存成功」，没测过只提示建议测试，不拦着。
+    var verified = state.testOk && state.testFingerprint === fingerprint();
     var patch = {
       router_host: $('f-host').value.trim(),
       router_port: Number($('f-port').value),
       router_scheme: schemeValue(),
       router_username: $('f-user').value.trim(),
       accept_invalid_certs: $('f-insecure').checked,
-      allow_insecure_router_http: $('f-http').checked,
       wizard_completed: true
     };
     if ($('f-pass').value) patch.router_password = $('f-pass').value;
-    save(patch, 'conn-msg', '连接配置已保存').then(function () {
-      state.testOk = false;
-      $('btn-save-conn').disabled = true;
-    });
+    save(patch, 'conn-msg', verified ? '连接配置已保存' : '连接配置已保存（未验证连接，可点「测试连接」确认）');
   });
 
   $('btn-save-ret').addEventListener('click', function () {

@@ -45,34 +45,35 @@ It collapses the old 3-container stack (exporter + Prometheus + dashboard) into 
 - Docker 20.10+（`docker compose` 或 `docker-compose` 均可）
 - 爱快管理页里建一个**只读账号**（系统设置 → 用户管理），并放行该账号的 API 权限
 
-### 方式一：Compose（推荐）
+### 方式一：docker run（最短）
+
+```bash
+docker run -d --name ikuaiview --restart always \
+  -p 3000:3000 -v $(pwd)/data:/data \
+  lzylipu/ikuaiview:latest
+```
+
+打开 `http://<主机IP>:3000`，点右上角齿轮进 `/admin`，填爱快地址 + 账号密码，点「保存连接」。
+**不用 `.env`、不用环境变量、不用重启容器**——端口、时区、数据目录的默认值都已经烘进镜像。
+
+### 方式二：Compose（和上面等价）
 
 ```bash
 git clone https://github.com/lzylipu/ikuaiview.git
 cd ikuaiview
-
-cp .env.example .env
-nano .env          # 填 IKUAI_URL / IKUAI_USERNAME / IKUAI_PASSWORD
-
 mkdir -p data
 docker compose up -d
 ```
 
-访问 `http://<主机IP>:3000`。
+> 新版 Docker 用 `docker compose`，老版本用 `docker-compose`；两者都能直接跑仓库里的 `docker-compose.yml`。
 
-> 新版 Docker 用 `docker compose`，老版本用 `docker-compose`，两者都能直接跑本仓库的 `docker-compose.yml`。
-
-### 方式二：docker run
+### 只有想跳过配置页时才需要环境变量
 
 ```bash
 docker run -d --name ikuaiview --restart always \
-  -p 3000:3000 \
-  -e IKUAI_URL=https://10.10.0.1 \
-  -e IKUAI_USERNAME=api \
-  -e IKUAI_PASSWORD=your-password \
-  -e IKUAI_INSECURE_SKIP=true \
-  -e TZ=Asia/Shanghai \
-  -v $(pwd)/data:/data \
+  -p 3000:3000 -v $(pwd)/data:/data \
+  -e IKUAI_URL=https://192.168.1.1 -e IKUAI_USERNAME=api \
+  -e IKUAI_PASSWORD=your-password -e IKUAI_INSECURE_SKIP=true \
   lzylipu/ikuaiview:latest
 ```
 
@@ -96,18 +97,18 @@ docker buildx build \
 
 ## ⚙️ 配置 / Configuration
 
-环境变量**只在首次启动时生效**，写入 `./data/settings.json`；之后请在 `/admin` 页面修改，改完热生效。
+环境变量**全部可选**，只在首次启动时作为初始值写入 `./data/settings.json`。日常使用不需要任何环境变量，直接在 `/admin` 页面配置即可，改完热生效。
 
 | 变量 / Variable | 默认 / Default | 说明 / Description |
 |---|---|---|
-| `IKUAI_URL` | — | 爱快地址，如 `https://10.10.0.1` |
-| `IKUAI_USERNAME` | — | 只读账号用户名 |
-| `IKUAI_PASSWORD` | — | 只读账号密码 |
-| `IKUAI_INSECURE_SKIP` | `false` | 允许自签证书（爱快 4.0.310+ 管理页强制 HTTPS，通常需要 `true`） |
-| `IKUAI_PORT` | `3000` | 容器内监听端口 |
-| `TZ` | `Asia/Shanghai` | 时区，影响清理时间与时间显示 |
-| `IKUAIVIEW_DATA_DIR` | `/data` | SQLite 与 `settings.json` 存放目录 |
-| `IKUAIVIEW_ASSET_DIR` | `./dist` | 前端静态文件目录 |
+| `IKUAI_URL` | 空 | 可选。爱快地址，如 `https://192.168.1.1` |
+| `IKUAI_USERNAME` | 空 | 可选。只读账号用户名 |
+| `IKUAI_PASSWORD` | 空 | 可选。只读账号密码 |
+| `IKUAI_INSECURE_SKIP` | `false` | 可选。允许自签证书（爱快 4.0.310+ 强制 HTTPS，通常需要 `true`；/admin 里也能勾） |
+| `IKUAI_PORT` | `3000` | 容器内监听端口（镜像内已设） |
+| `TZ` | `Asia/Shanghai` | 时区（镜像内已设），影响 03:00 清理与本机时间显示 |
+| `IKUAIVIEW_DATA_DIR` | `/data` | SQLite 与 `settings.json` 存放目录（镜像内已设） |
+| `IKUAIVIEW_ASSET_DIR` | `./dist` | 前端静态文件目录（镜像内已设，一般不用改） |
 | `IKUAIVIEW_POLL_SECONDS` | `10` | 采集间隔（秒） |
 
 ### 网页配置（`/admin`）

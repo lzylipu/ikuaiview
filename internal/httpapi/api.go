@@ -9,6 +9,7 @@ import (
 	"github.com/lzylipu/ikuaiview/internal/collector"
 	"github.com/lzylipu/ikuaiview/internal/config"
 	"github.com/lzylipu/ikuaiview/internal/storage"
+	"github.com/lzylipu/ikuaiview/internal/version"
 )
 
 // API exposes the read-only dashboard plus the small configuration surface.
@@ -74,7 +75,7 @@ func (a *API) Register(mux *http.ServeMux) {
 }
 
 func (a *API) health(w http.ResponseWriter, _ *http.Request) {
-	writeJSON(w, map[string]any{"status": "ok", "version": "2.0.0"})
+	writeJSON(w, map[string]any{"status": "ok", "version": version.Version})
 }
 
 func (a *API) status(w http.ResponseWriter, r *http.Request) {
@@ -88,7 +89,7 @@ func (a *API) storageInfo(w http.ResponseWriter, _ *http.Request) {
 }
 
 // pruneStorage runs the retention policy immediately instead of waiting for
-// the hourly background job.
+// the daily 03:00 background job.
 func (a *API) pruneStorage(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		w.WriteHeader(http.StatusMethodNotAllowed)

@@ -60,7 +60,7 @@ func main() {
 				runtime.Backend = ikuai.NewBackend(client)
 			}
 		} else {
-			logger.Warn("iKuai connection is not configured; open /settings to set it")
+			logger.Warn("iKuai connection is not configured; open /admin to configure it")
 		}
 		collect.Configure(runtime)
 	}

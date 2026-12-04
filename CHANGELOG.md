@@ -1,5 +1,24 @@
 # Changelog
 
+## v1.0.2 — 2026-12-05
+
+### 🚀 部署简化
+
+- 零配置启动：`docker run -d --name ikuaiview --restart always -p 3000:3000 -v $(pwd)/data:/data lzylipu/ikuaiview:latest`
+  - 端口、时区、数据目录、前端目录的默认值全部在镜像里，不再需要任何环境变量
+  - `IKUAI_*` 只在想跳过 `/admin` 时才用
+- `docker-compose.yml` 精简为端口 + 卷 + 日志上限，`.env` 变成可选项（不再要求 `cp .env.example .env`）
+
+### 🧹 清理与修复
+
+- 删除无用的配置项与遗留环境变量：`IKUAIVIEW_METADATA_POLL_SECONDS`、`IKUAIVIEW_HOMEPAGE_TTL`、`IKUAIVIEW_WS_PUSH_SECONDS`
+- 删除无效开关「允许明文 HTTP 连接」——该值从来没被任何逻辑读取，纯摆设
+- `PUT /api/config` 的 `requires_restart` 恒为空：连接参数是热加载的，之前会把已保存的字段列出来让界面误报「需要重启」
+- `/api/health` 的版本号改为构建期注入（之前硬编码 `2.0.0`，与 `VERSION` 不一致）
+- 启动日志里的 `/settings` 提示改为 `/admin`
+- 「保存连接」不再要求先测试成功：直接保存会提示未验证，不再出现按钮点不动
+- 清理内部临时文档，文档里的示例地址改为通用的 `192.168.1.1`
+
 ## v1.0.0 — 2026-12-05
 
 ### 🏗️ 架构：三容器 → 单容器

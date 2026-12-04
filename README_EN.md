@@ -43,34 +43,37 @@ Built for iKuai firmware **4.0.318** (x64). The legacy stack lost CPU / memory /
 - Docker 20.10+ (`docker compose` or `docker-compose` both work)
 - A **read-only account** on the iKuai side (System → Users) with API permission
 
-### Option 1: Compose (recommended)
+### Option 1: docker run (shortest)
+
+```bash
+docker run -d --name ikuaiview --restart always \
+  -p 3000:3000 -v $(pwd)/data:/data \
+  lzylipu/ikuaiview:latest
+```
+
+Open `http://<host-ip>:3000`, click the gear icon, fill in the iKuai address and
+credentials, hit "save". **No `.env`, no environment variables, no restart** — the
+port, timezone and data directory defaults are baked into the image.
+
+### Option 2: Compose (equivalent)
 
 ```bash
 git clone https://github.com/lzylipu/ikuaiview.git
 cd ikuaiview
-
-cp .env.example .env
-nano .env          # set IKUAI_URL / IKUAI_USERNAME / IKUAI_PASSWORD
-
 mkdir -p data
 docker compose up -d
 ```
 
-Open `http://<host-ip>:3000`.
+> Newer Docker uses `docker compose`, older ones use `docker-compose`; both run the
+> repo's `docker-compose.yml` unchanged.
 
-> Newer Docker uses `docker compose`, older ones use `docker-compose` — both run this repo's `docker-compose.yml` unchanged.
-
-### Option 2: docker run
+### Environment variables are only needed to skip the config page
 
 ```bash
 docker run -d --name ikuaiview --restart always \
-  -p 3000:3000 \
-  -e IKUAI_URL=https://10.10.0.1 \
-  -e IKUAI_USERNAME=api \
-  -e IKUAI_PASSWORD=your-password \
-  -e IKUAI_INSECURE_SKIP=true \
-  -e TZ=Asia/Shanghai \
-  -v $(pwd)/data:/data \
+  -p 3000:3000 -v $(pwd)/data:/data \
+  -e IKUAI_URL=https://192.168.1.1 -e IKUAI_USERNAME=api \
+  -e IKUAI_PASSWORD=your-password -e IKUAI_INSECURE_SKIP=true \
   lzylipu/ikuaiview:latest
 ```
 
@@ -94,18 +97,18 @@ The result is ~27 MB: a two-stage build compiles a static binary in `golang:1.24
 
 ## ⚙️ Configuration
 
-Environment variables are **first-boot seeds only** — they get written into `./data/settings.json`. After that, change everything from the `/admin` page; it hot-reloads without a restart.
+Every environment variable is **optional** and only used as a first-boot seed written into `./data/settings.json`. Day to day you need none of them: configure everything on `/admin`, changes apply without a restart.
 
 | Variable | Default | Description |
 |---|---|---|
-| `IKUAI_URL` | — | iKuai address, e.g. `https://10.10.0.1` |
-| `IKUAI_USERNAME` | — | read-only username |
-| `IKUAI_PASSWORD` | — | read-only password |
-| `IKUAI_INSECURE_SKIP` | `false` | accept self-signed certs (iKuai 4.0.310+ forces HTTPS, so usually `true`) |
-| `IKUAI_PORT` | `3000` | listen port inside the container |
-| `TZ` | `Asia/Shanghai` | timezone, affects prune timing and displayed times |
-| `IKUAIVIEW_DATA_DIR` | `/data` | SQLite + `settings.json` location |
-| `IKUAIVIEW_ASSET_DIR` | `./dist` | static asset directory |
+| `IKUAI_URL` | empty | optional; iKuai address, e.g. `https://192.168.1.1` |
+| `IKUAI_USERNAME` | empty | optional; read-only username |
+| `IKUAI_PASSWORD` | empty | optional; read-only password |
+| `IKUAI_INSECURE_SKIP` | `false` | optional; accept self-signed certs (iKuai 4.0.310+ forces HTTPS) |
+| `IKUAI_PORT` | `3000` | listen port inside the container (baked into the image) |
+| `TZ` | `Asia/Shanghai` | timezone (baked into the image); affects the 03:00 prune and displayed times |
+| `IKUAIVIEW_DATA_DIR` | `/data` | SQLite + `settings.json` location (baked into the image) |
+| `IKUAIVIEW_ASSET_DIR` | `./dist` | static asset directory (baked into the image) |
 | `IKUAIVIEW_POLL_SECONDS` | `10` | collection interval (seconds) |
 
 ### Web config (`/admin`)

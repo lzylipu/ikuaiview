@@ -1,4 +1,4 @@
-# 单容器版说明（2026-12-04）
+# 单容器版说明（v1.0.1，2026-12-05）
 
 目标：把原来的「exporter + 存储 + 展示」三件套收成**一个容器**，同时**前端展示保持 GitHub 9 月最后一版（0497411）的产物不变**。
 
@@ -81,7 +81,7 @@ TLS 必须穿过完整代理链路跟目标协商成功才结束，这个数字�
 后端附带的独立静态页（`dist/admin.html`），**不修改前端 SPA**，包含：
 
 - 连接状态：爱快在线状态、固件版本、WAN 地址、终端数、最后采集时间（10 秒自动刷新）
-- iKuai 连接：主机 / 端口 / HTTPS·HTTP / 用户名 / 密码（留空不修改）/ 允许自签证书 / 允许明文 HTTP，带「测试连接」（成功后才能保存）
+- iKuai 连接：主机 / 端口 / HTTPS·HTTP / 用户名 / 密码（留空不修改）/ 允许自签证书，带「测试连接」
 - 采集与保留：轮询间隔、探测间隔、数据保留（**固定按自然日保留 48–72 小时**，每天 03:00 清理，不可调）
 - 数据存储：数据目录、数据库文件、库大小、各表记录数、保留窗口、设备名称缓存条数、「立即清理过期数据」
 
@@ -106,19 +106,26 @@ TLS 必须穿过完整代理链路跟目标协商成功才结束，这个数字�
 
 ## 5. 部署
 
+**零配置启动**：镜像里已经带了端口（3000）、时区（Asia/Shanghai）、数据目录（/data）
+和前端目录（/app/dist）的默认值，不需要任何环境变量。
+
 ```bash
-docker compose up -d --build
+docker run -d --name ikuaiview --restart always \
+  -p 3000:3000 -v $(pwd)/data:/data \
+  lzylipu/ikuaiview:latest
 ```
 
-首次启动用环境变量播种连接信息，之后一切以 `/data/settings.json` 为准：
+然后打开 `http://<主机IP>:3000`，点右上角齿轮进 `/admin`，填爱快地址、端口、账号密码，
+点「保存连接」——立即生效，不用重启容器，也不需要 `.env` 文件。
+
+想跳过配置页（无界面部署），再传这四个变量播种一次即可：
 
 ```yaml
 environment:
-  IKUAI_URL: "https://10.10.0.1"
+  IKUAI_URL: "https://192.168.1.1"
   IKUAI_USERNAME: "api"
-  IKUAI_PASSWORD: "***"
+  IKUAI_PASSWORD: "change-me"
   IKUAI_INSECURE_SKIP: "true"
-  IKUAIVIEW_POLL_SECONDS: "10"
 volumes:
   - ./data:/data
 ```
@@ -140,5 +147,5 @@ volumes:
 
 其他轮询间隔（48 小时稳态）：5 秒 ≈ 5 MB，30 秒 ≈ 0.9 MB。
 
-日志：只有启动信息 + 每小时一次 `retention prune`，约 5 KiB/天（≈ 1.8 MiB/年）；
+日志：只有启动信息 + 每天一次 `retention prune`，约 5 KiB/天（≈ 1.8 MiB/年）；
 compose 里已设 `json-file` 上限 10 MB × 3 个文件，异常刷日志也不会撑爆磁盘。

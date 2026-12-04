@@ -16,18 +16,10 @@ import (
 // change from the dashboard is persisted in Settings and can override the
 // environment defaults at runtime.
 type Config struct {
-	IKuaiURL      string
-	IKuaiUsername string
-	IKuaiPassword string
 	ListenAddress string
 	DataDir       string
 	AssetDir      string
-	PollInterval  time.Duration
-	MetadataTTL   time.Duration
-	HomepageTTL   time.Duration
-	PushInterval  time.Duration
 	SessionTTL    time.Duration
-	InsecureTLS   bool
 	Settings      Settings
 }
 
@@ -47,23 +39,22 @@ type ProbeTarget struct {
 // configuration entry. RouterPassword is persisted but never returned by the
 // API.
 type Settings struct {
-	Revision                int           `json:"revision"`
-	RouterScheme            string        `json:"router_scheme"`
-	RouterHost              string        `json:"router_host"`
-	RouterPort              int           `json:"router_port"`
-	RouterUsername          string        `json:"router_username"`
-	RouterPassword          string        `json:"-"`
-	AcceptInvalidCerts      bool          `json:"accept_invalid_certs"`
-	AllowInsecureRouterHTTP bool          `json:"allow_insecure_router_http"`
-	PollIntervalSecs        int           `json:"poll_interval_secs"`
-	ProbeIntervalSecs       int           `json:"probe_interval_secs"`
-	RawRetentionDays        int           `json:"db_raw_retention_days"`
-	TotalRetentionDays      int           `json:"db_total_retention_days"`
-	LatencyGoodMS           int           `json:"latency_good_ms"`
-	LatencyPoorMS           int           `json:"latency_poor_ms"`
-	Theme                   string        `json:"theme"`
-	WizardCompleted         bool          `json:"wizard_completed"`
-	ProbeTargets            []ProbeTarget `json:"-"`
+	Revision           int           `json:"revision"`
+	RouterScheme       string        `json:"router_scheme"`
+	RouterHost         string        `json:"router_host"`
+	RouterPort         int           `json:"router_port"`
+	RouterUsername     string        `json:"router_username"`
+	RouterPassword     string        `json:"-"`
+	AcceptInvalidCerts bool          `json:"accept_invalid_certs"`
+	PollIntervalSecs   int           `json:"poll_interval_secs"`
+	ProbeIntervalSecs  int           `json:"probe_interval_secs"`
+	RawRetentionDays   int           `json:"db_raw_retention_days"`
+	TotalRetentionDays int           `json:"db_total_retention_days"`
+	LatencyGoodMS      int           `json:"latency_good_ms"`
+	LatencyPoorMS      int           `json:"latency_poor_ms"`
+	Theme              string        `json:"theme"`
+	WizardCompleted    bool          `json:"wizard_completed"`
+	ProbeTargets       []ProbeTarget `json:"-"`
 }
 
 type persistedSettings struct {
@@ -76,52 +67,29 @@ func (c Config) DatabasePath() string { return filepath.Join(c.DataDir, "ikuaivi
 func (c Config) SettingsPath() string { return filepath.Join(c.DataDir, "settings.json") }
 
 func Load() Config {
-	dataDir := env("IKUAIVIEW_DATA_DIR", "/data")
 	cfg := Config{
-		IKuaiURL:      env("IKUAI_URL", ""),
-		IKuaiUsername: env("IKUAI_USERNAME", ""),
-		IKuaiPassword: env("IKUAI_PASSWORD", ""),
 		ListenAddress: ":" + env("IKUAI_PORT", "3000"),
-		DataDir:       dataDir,
+		DataDir:       env("IKUAIVIEW_DATA_DIR", "/data"),
 		AssetDir:      env("IKUAIVIEW_ASSET_DIR", "./dist"),
-		PollInterval:  envDuration("IKUAIVIEW_POLL_SECONDS", 10*time.Second),
-		MetadataTTL:   envDuration("IKUAIVIEW_METADATA_POLL_SECONDS", 30*time.Second),
-		HomepageTTL:   envDuration("IKUAIVIEW_HOMEPAGE_TTL", 5*time.Minute),
-		PushInterval:  envDuration("IKUAIVIEW_WS_PUSH_SECONDS", 5*time.Second),
 		SessionTTL:    envDuration("IKUAIVIEW_SESSION_TTL", 10*time.Minute),
-		InsecureTLS:   envBool("IKUAI_INSECURE_SKIP", false),
 	}
-	cfg.Settings = DefaultSettings()
 	if saved, err := LoadSettings(cfg.SettingsPath()); err == nil {
 		cfg.Settings = saved
 	} else {
-		// First boot: seed the editable settings from the environment so the
-		// configuration page shows the connection that is actually in use.
-		cfg.Settings = settingsFromEnv(cfg)
+		// First boot: seed the editable settings from the environment so a
+		// headless deployment can still skip the configuration page.
+		cfg.Settings = settingsFromEnv()
 	}
-	cfg.applySettings()
 	return cfg
 }
 
-// applySettings lets persisted settings override environment defaults.
-func (c *Config) applySettings() {
-	s := c.Settings
-	if s.RouterHost != "" {
-		c.IKuaiURL = RouterURL(s)
-		c.IKuaiUsername = s.RouterUsername
-		if s.RouterPassword != "" {
-			c.IKuaiPassword = s.RouterPassword
-		}
-		c.InsecureTLS = s.AcceptInvalidCerts
-	}
-	if s.PollIntervalSecs > 0 {
-		c.PollInterval = time.Duration(s.PollIntervalSecs) * time.Second
-	}
-}
-
-func settingsFromEnv(cfg Config) Settings {
+// settingsFromEnv builds the initial settings from the optional IKUAI_*
+// and IKUAIVIEW_POLL_SECONDS environment variables.
+// IKUAIVIEW_POLL_SECONDS environment variables. Everything here is optional:
+// without them the dashboard starts unconfigured and waits for /admin.
+func settingsFromEnv() Settings {
 	settings := DefaultSettings()
-	if parsed, err := url.Parse(cfg.IKuaiURL); err == nil && parsed.Hostname() != "" {
+	if parsed, err := url.Parse(env("IKUAI_URL", "")); err == nil && parsed.Hostname() != "" {
 		settings.RouterScheme = parsed.Scheme
 		if settings.RouterScheme == "" {
 			settings.RouterScheme = "http"
@@ -133,10 +101,12 @@ func settingsFromEnv(cfg Config) Settings {
 			}
 		}
 	}
-	settings.RouterUsername = cfg.IKuaiUsername
-	settings.RouterPassword = cfg.IKuaiPassword
-	settings.AcceptInvalidCerts = cfg.InsecureTLS
-	settings.PollIntervalSecs = int(cfg.PollInterval / time.Second)
+	settings.RouterUsername = env("IKUAI_USERNAME", "")
+	settings.RouterPassword = env("IKUAI_PASSWORD", "")
+	settings.AcceptInvalidCerts = envBool("IKUAI_INSECURE_SKIP", false)
+	if seconds := envDuration("IKUAIVIEW_POLL_SECONDS", 10*time.Second); seconds > 0 {
+		settings.PollIntervalSecs = int(seconds / time.Second)
+	}
 	return settings
 }
 
@@ -149,7 +119,7 @@ func DefaultSettings() Settings {
 		PollIntervalSecs: 10, ProbeIntervalSecs: 60,
 		RawRetentionDays: 2, TotalRetentionDays: 2,
 		LatencyGoodMS: 50, LatencyPoorMS: 200,
-		Theme: "auto", WizardCompleted: true, AllowInsecureRouterHTTP: true,
+		Theme: "auto", WizardCompleted: true,
 		ProbeTargets: DefaultProbeTargets(),
 	}
 }
@@ -306,7 +276,6 @@ func ApplyPatch(current Settings, patch map[string]json.RawMessage) (Settings, [
 	intField("router_port", &updated.RouterPort)
 	stringField("router_username", &updated.RouterUsername)
 	boolField("accept_invalid_certs", &updated.AcceptInvalidCerts)
-	boolField("allow_insecure_router_http", &updated.AllowInsecureRouterHTTP)
 	intField("poll_interval_secs", &updated.PollIntervalSecs)
 	intField("probe_interval_secs", &updated.ProbeIntervalSecs)
 	intField("db_raw_retention_days", &updated.RawRetentionDays)
@@ -341,18 +310,11 @@ func ApplyPatch(current Settings, patch map[string]json.RawMessage) (Settings, [
 	return updated, saved
 }
 
-// RequiresRestart lists the fields that need the collector to be rebuilt.
+// RequiresRestart reports which saved fields would normally need a process
+// restart. The API hot-swaps the collector, so nothing actually requires one;
+// the slice stays empty to keep the dashboard from showing a false warning.
 func RequiresRestart(saved []string) []string {
-	restart := make([]string, 0, 4)
-	for _, key := range saved {
-		switch key {
-		case "router_scheme", "router_host", "router_port", "router_username", "router_password", "accept_invalid_certs":
-			restart = append(restart, key)
-		case "poll_interval_secs", "probe_interval_secs":
-			restart = append(restart, key)
-		}
-	}
-	return restart
+	return []string{}
 }
 
 func (s Settings) ProbeEvery() time.Duration {
