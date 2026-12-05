@@ -8,6 +8,7 @@ import (
 
 	"github.com/lzylipu/ikuaiview/internal/collector"
 	"github.com/lzylipu/ikuaiview/internal/config"
+	"github.com/lzylipu/ikuaiview/internal/domain"
 	"github.com/lzylipu/ikuaiview/internal/storage"
 	"github.com/lzylipu/ikuaiview/internal/version"
 )
@@ -22,6 +23,10 @@ type API struct {
 	dataDir      string
 	databasePath string
 	apply        func(config.Settings)
+	// snap overrides the snapshot source. Production always leaves it nil and
+	// reads collector.Snapshot(), which is the same in-memory sample every
+	// endpoint renders; tests inject a fixed snapshot here.
+	snap func() domain.Snapshot
 }
 
 func New(collector *collector.Collector, store *storage.Store, settingsPath, dataDir, databasePath string) *API {
@@ -29,6 +34,16 @@ func New(collector *collector.Collector, store *storage.Store, settingsPath, dat
 		collector: collector, store: store, settingsPath: settingsPath,
 		dataDir: dataDir, databasePath: databasePath,
 	}
+}
+
+// currentSnapshot returns the latest collected sample. Every read-only
+// endpoint goes through it, so /api/status and /api/metrics-lite can never
+// disagree and neither triggers a collection.
+func (a *API) currentSnapshot() domain.Snapshot {
+	if a.snap != nil {
+		return a.snap()
+	}
+	return a.collector.Snapshot()
 }
 
 // SetApplier registers the callback used to hot-reload the collector after a
@@ -39,6 +54,7 @@ func (a *API) Register(mux *http.ServeMux) {
 	a.attachWebSocket(mux)
 	mux.HandleFunc("/api/health", a.health)
 	mux.HandleFunc("/api/status", a.status)
+	mux.HandleFunc("/api/metrics-lite", a.metricsLite)
 	mux.HandleFunc("/api/traffic", a.traffic)
 	mux.HandleFunc("/api/storage", a.storageInfo)
 	mux.HandleFunc("/api/storage/prune", a.pruneStorage)

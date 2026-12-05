@@ -1,5 +1,26 @@
 # Changelog
 
+## v1.1.0 — 2026-12-05
+
+### ✨ 新增 `/api/metrics-lite`（跨域可用的极简指标）
+
+- 5 个字段、约 100 字节：`cpu` / `mem` / `download_bps` / `upload_bps` / `ts`
+- 供 OpenWrt LuCI 悬浮条、本地 HTML、其它面板**直接跨源 fetch**，不再需要反代补响应头
+- 口径与 `/api/status` 同源：`cpu` = `system.cpu_load`（×100，1 位小数），
+  `mem` = `(total_memory − free_memory) / total_memory × 100`（1 位小数，`total_memory` 为 0 时 `null`），
+  速率 = `isp.download_bps` / `isp.upload_bps`（两个端点共用 `wanRateTotals()`）
+- 只读内存里那份最新快照：不触发采集、不查库、不增加爱快请求
+- 取不到数据时指标为 `null`，HTTP 仍 200
+- CORS 只开在这个端点：`Allow-Origin: *`、`Allow-Methods: GET, OPTIONS`、`Allow-Headers: *`，
+  `OPTIONS` 预检返回 `204`；写接口一律不带 CORS 头
+- 新增表驱动测试：与 `dashboardPayload` 同源一致、`total_memory == 0` → `mem: null`、
+  OPTIONS 预检、CORS 头、空快照、非 GET/OPTIONS → 405
+
+### 🧹 清理
+
+- `dashboardPayload` 删掉只累加、从不读取的 `totalDown` / `totalUp`
+- `/api/status`、`/api/traffic`、`/ws` 的响应结构与数值不变；前端 dist 未重编译
+
 ## v1.0.3 — 2026-12-05
 
 ### 🐛 版本号来源改为仓库 VERSION 文件

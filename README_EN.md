@@ -168,6 +168,7 @@ No authentication; LAN only.
 |---|---|---|
 | `GET` | `/api/health` | health check |
 | `GET` | `/api/status` | system / gateway / device snapshot |
+| `GET` | `/api/metrics-lite` | 5-field mini metrics, **CORS enabled** (see below) |
 | `GET` | `/api/traffic?range=1H` / `24H` | rate history |
 | `GET` | `/api/storage` | DB size, row counts, prune timing |
 | `POST` | `/api/storage/prune` | prune now |
@@ -175,7 +176,41 @@ No authentication; LAN only.
 | `POST` | `/api/config/test-connection` | test iKuai connectivity |
 | `GET` | `/api/devices` | device list |
 | `GET` / `PUT` | `/api/probes` | latency targets |
-| `WS` | `/ws` | pushes `snapshot` / `update` / `connection_status` |
+| `WS` | `/ws` | `snapshot` / `update` / `connection_status` frames |
+
+### 📊 Mini metrics endpoint (CORS enabled)
+
+For **external pages** — an OpenWrt LuCI overlay bar, a local HTML file, another dashboard.
+Five fields, ~100 bytes, CORS headers on every response, so a cross-origin `fetch` just works
+and no reverse proxy is needed to inject headers.
+
+```bash
+curl -D - -H "Origin: http://example.com" http://<host>:3000/api/metrics-lite
+```
+
+```json
+{"cpu":40.3,"mem":46.0,"download_bps":386088,"upload_bps":3125904,"ts":"2026-12-05T04:07:31.124Z"}
+```
+
+| Field | Meaning |
+|---|---|
+| `cpu` | CPU load percentage — same source as `system.cpu_load` in `/api/status`, one decimal |
+| `mem` | Memory percentage `(total_memory − free_memory) / total_memory × 100`, one decimal; `null` when `total_memory` is 0 |
+| `download_bps` / `upload_bps` | Sum of all WAN rates, identical to `isp.download_bps` / `isp.upload_bps` in `/api/status`, in bytes/s |
+| `ts` | Sample time (UTC, millisecond precision) |
+
+- Values are read straight from the latest in-memory snapshot: **no extra collection, no DB
+  query, no additional iKuai API calls**.
+- Before the first sample the four metrics are `null`; the HTTP status is still 200.
+- CORS is limited to this endpoint: `Access-Control-Allow-Origin: *`,
+  `Allow-Methods: GET, OPTIONS`, `Allow-Headers: *`, and `OPTIONS` preflight returns `204`.
+  Write endpoints (`/api/config`, `/api/storage/prune`, …) send **no** CORS headers.
+- From the browser:
+
+```js
+const m = await fetch('http://192.168.1.10:3000/api/metrics-lite').then((r) => r.json());
+console.log(`CPU ${m.cpu}% / MEM ${m.mem}% / down ${m.download_bps} B/s up ${m.upload_bps} B/s`);
+```
 
 ---
 

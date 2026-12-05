@@ -16,6 +16,15 @@ func writeJSON(w http.ResponseWriter, payload any) {
 	_ = json.NewEncoder(w).Encode(payload)
 }
 
+// writeCORSHeaders 只给 /api/metrics-lite 用：那一个是纯只读指标，允许
+// 任意来源的页面直接 fetch。写接口（/api/config、/api/storage/prune 等）
+// 一律不加 CORS 头。
+func writeCORSHeaders(w http.ResponseWriter) {
+	w.Header().Set("Access-Control-Allow-Origin", "*")
+	w.Header().Set("Access-Control-Allow-Methods", "GET, OPTIONS")
+	w.Header().Set("Access-Control-Allow-Headers", "*")
+}
+
 func formatTimestamp(value time.Time) string {
 	if value.IsZero() {
 		return time.Now().UTC().Format("2006-01-02T15:04:05.000Z")

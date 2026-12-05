@@ -168,6 +168,7 @@ ikuaiview/
 |---|---|---|
 | `GET` | `/api/health` | 健康检查 |
 | `GET` | `/api/status` | 系统/网关/终端快照 |
+| `GET` | `/api/metrics-lite` | 5 字段极简指标，**跨域可用**（见下） |
 | `GET` | `/api/traffic?range=1H` / `24H` | 速率曲线 |
 | `GET` | `/api/storage` | 库大小、行数、清理时间 |
 | `POST` | `/api/storage/prune` | 立即清理 |
@@ -176,6 +177,37 @@ ikuaiview/
 | `GET` | `/api/devices` | 终端列表 |
 | `GET` / `PUT` | `/api/probes` | 延迟目标 |
 | `WS` | `/ws` | 实时推送 `snapshot` / `update` / `connection_status` |
+
+### 📊 极简指标接口（跨域可用）/ Mini metrics (CORS)
+
+给 OpenWrt LuCI 悬浮条、本地 HTML、其它面板这类**外部页面**用：只有 5 个字段、约 100 字节，
+带 CORS 头，任意来源都能直接 `fetch`，不用再挂反代补响应头。
+
+```bash
+curl -D - -H "Origin: http://example.com" http://<主机IP>:3000/api/metrics-lite
+```
+
+```json
+{"cpu":40.3,"mem":46.0,"download_bps":386088,"upload_bps":3125904,"ts":"2026-12-05T04:07:31.124Z"}
+```
+
+| 字段 / Field | 说明 / Meaning |
+|---|---|
+| `cpu` | CPU 占用百分比，与 `/api/status` 的 `system.cpu_load` 同源，1 位小数 |
+| `mem` | 内存占用百分比 `(total_memory − free_memory) / total_memory × 100`，1 位小数；`total_memory` 为 0 时 `null` |
+| `download_bps` / `upload_bps` | 所有 WAN 口速率合计，等于 `/api/status` 的 `isp.download_bps` / `isp.upload_bps`，单位 B/s |
+| `ts` | 本次采样时间（UTC，毫秒精度） |
+
+- 数值直接取自内存里那份最新快照：**不触发采集、不查库、不增加爱快请求频率**。
+- 还没采到数据时四个指标给 `null`，HTTP 仍然是 200。
+- CORS 只开在这一个端点：`Access-Control-Allow-Origin: *`、`Allow-Methods: GET, OPTIONS`、
+  `Allow-Headers: *`，预检 `OPTIONS` 返回 `204`。`/api/config`、`/api/storage/prune` 等写接口**不带** CORS 头。
+- 浏览器里直接用：
+
+```js
+const m = await fetch('http://192.168.1.10:3000/api/metrics-lite').then((r) => r.json());
+console.log(`CPU ${m.cpu}% / 内存 ${m.mem}% / ↓${m.download_bps} B/s ↑${m.upload_bps} B/s`);
+```
 
 ---
 

@@ -20,13 +20,12 @@ const (
 // REST (/api/status) and WebSocket (snapshot / update messages).
 func (a *API) dashboardPayload(r *http.Request, withHistory bool) map[string]any {
 	ctx := r.Context()
-	snapshot := a.collector.Snapshot()
+	snapshot := a.currentSnapshot()
 	overrides, _ := a.store.OverrideMap(ctx)
 
 	wans := make([]any, 0)
 	wansISP := make([]any, 0)
 	interfaceStatuses := make([]any, 0)
-	var wanDown, wanUp, totalDown, totalUp uint64
 	var primary *domain.InterfaceSnapshot
 	for index := range snapshot.Interfaces {
 		item := snapshot.Interfaces[index]
@@ -40,10 +39,6 @@ func (a *API) dashboardPayload(r *http.Request, withHistory bool) map[string]any
 		if primary == nil {
 			primary = &snapshot.Interfaces[index]
 		}
-		wanDown += item.RxBps
-		wanUp += item.TxBps
-		totalDown += item.RxBytes
-		totalUp += item.TxBytes
 		wans = append(wans, map[string]any{
 			"wan_name": item.WANName, "wan_ip": item.IP, "gateway_ip": item.Gateway,
 			"online": item.Running, "download_bps": item.RxBps, "upload_bps": item.TxBps,
@@ -134,6 +129,7 @@ func (a *API) dashboardPayload(r *http.Request, withHistory bool) map[string]any
 	}
 
 	online, onlineRate := a.connectionHealth(ctx, primary)
+	wanDown, wanUp := wanRateTotals(snapshot.Interfaces)
 	segments := []any{
 		map[string]any{"color": "#22c55e", "value": onlineRate, "label": formatPercent(onlineRate)},
 		map[string]any{"color": "#f59e0b", "value": 0, "label": nil},
@@ -188,6 +184,20 @@ func (a *API) dashboardPayload(r *http.Request, withHistory bool) map[string]any
 	return payload
 }
 
+// wanRateTotals 把所有 WAN 口的瞬时速率加起来。dashboardPayload 的
+// isp.download_bps / upload_bps 和 /api/metrics-lite 都走这一个函数，
+// 保证两个端点的口径永远一致。
+func wanRateTotals(interfaces []domain.InterfaceSnapshot) (downBps, upBps uint64) {
+	for _, item := range interfaces {
+		if !item.IsWAN {
+			continue
+		}
+		downBps += item.RxBps
+		upBps += item.TxBps
+	}
+	return downBps, upBps
+}
+
 func (a *API) trafficPoints(ctx context.Context, iface *domain.InterfaceSnapshot, window time.Duration, bucket int64) []any {
 	if iface == nil {
 		return []any{}
@@ -216,7 +226,7 @@ func (a *API) trafficPointsFor(ctx context.Context, iface domain.InterfaceSnapsh
 
 // connectionHealth derives the ISP online rate from recorded traffic gaps.
 func (a *API) connectionHealth(ctx context.Context, primary *domain.InterfaceSnapshot) (bool, float64) {
-	snapshot := a.collector.Snapshot()
+	snapshot := a.currentSnapshot()
 	online := false
 	for _, item := range snapshot.Interfaces {
 		if item.IsWAN && item.Running {

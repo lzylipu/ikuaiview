@@ -93,6 +93,7 @@ TLS 必须穿过完整代理链路跟目标协商成功才结束，这个数字�
 |---|---|---|
 | GET | `/api/health` | 健康检查 |
 | GET | `/api/status` | 完整看板快照（和 WS snapshot 同结构） |
+| GET | `/api/metrics-lite` | 5 字段极简指标，**带 CORS**，供外部页面跨源取数（见 §4.1） |
 | GET | `/api/traffic?start=&end=&interface_id=` | 历史流量（schema_version 4） |
 | GET/PUT | `/api/config` | 读取 / 增量保存配置 |
 | POST | `/api/config/test-connection` | 不落库试登录 |
@@ -103,6 +104,29 @@ TLS 必须穿过完整代理链路跟目标协商成功才结束，这个数字�
 | POST | `/api/storage/prune` | 立即执行保留策略 |
 | GET | `/api/auth/status`、`/api/auth/me` | 无登录，固定返回管理员 |
 | WS | `/ws` | `snapshot` → `connection_status` → `update`（每次采集一帧） |
+
+### 4.1 `/api/metrics-lite`（跨域只读）
+
+外部页面（LuCI 悬浮条、本地 HTML、其它面板）跨源取数用，不用再挂反代补响应头。
+
+```bash
+curl -D - -H "Origin: http://example.com" http://<主机IP>:3000/api/metrics-lite
+# {"cpu":40.3,"mem":46.0,"download_bps":386088,"upload_bps":3125904,"ts":"2026-12-05T04:07:31.124Z"}
+```
+
+| 字段 | 口径 |
+|---|---|
+| `cpu` | `system.cpu_load`（已 ×100），1 位小数 |
+| `mem` | `(total_memory − free_memory) / total_memory × 100`，1 位小数；`total_memory` 为 0 → `null` |
+| `download_bps` / `upload_bps` | `isp.download_bps` / `isp.upload_bps`（所有 WAN 口合计），单位 B/s |
+| `ts` | 本次采样时间，UTC 毫秒 |
+
+- 数据来自 `collector.Snapshot()` 那份内存快照，和 `/api/status` 走同一个 `wanRateTotals()`，
+  不另行采集、不查库、不增加爱快请求。
+- 响应体约 100 字节；四个指标取不到时给 `null`，HTTP 仍 200。
+- 响应头：`Access-Control-Allow-Origin: *`、`Access-Control-Allow-Methods: GET, OPTIONS`、
+  `Access-Control-Allow-Headers: *`；`OPTIONS` 预检返回 `204`。非 GET/OPTIONS 返回 `405` + `Allow`。
+- **CORS 只开在这一个端点**，写接口（`/api/config`、`/api/storage/prune` 等）一律不带。
 
 ## 5. 部署
 
