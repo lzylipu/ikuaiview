@@ -35,6 +35,33 @@ Built for iKuai firmware **4.0.318** (x64). The legacy stack lost CPU / memory /
 
 ---
 
+## 🎨 UI & Responsive
+
+The dashboard uses a **two-column, four-zone** layout so the key numbers sit side by side in one screenful instead of a long scrolling page:
+
+| Zone | Content |
+|---|---|
+| Left top | System status: CPU, memory, disk, uptime, firmware version |
+| Left bottom | Network services: WAN details, DHCP pool availability, port-forwarding rules |
+| Right top | Rates: up/down charts (1 h / 24 h) |
+| Right bottom | Device list: per-device live rate and totals |
+
+Three breakpoints, all in the `DashboardView` stylesheet:
+
+| Viewport width | Layout |
+|---|---|
+| ≥ 821 px | Two columns, four zones — full desktop layout |
+| 471 – 820 px | Two columns compressed; gaps and type shrink, pairs stay side by side |
+| ≤ 470 px | Single column, full-width cards, tables never scroll horizontally |
+
+Other interface behaviour:
+
+- The **gear icon** opens `/admin`; the theme toggle sits next to it. Both are pure front-end state and survive a reload.
+- Values arrive over **WebSocket**: CPU / memory / interface rates are refreshed **every second** (matching the iKuai panel itself), while the full collection — device list, traffic accounting, history — runs every 10 s. Numbers therefore step once per second rather than stuttering continuously.
+- Snapshots carry a `stale` flag plus `last_error`: when a collection round fails, the API says so instead of silently serving old values.
+
+---
+
 ## 🚀 Quick Start
 
 ### Prerequisites

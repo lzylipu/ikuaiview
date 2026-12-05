@@ -36,8 +36,8 @@ func TestPruneRunsOncePerDayAtThreeAM(t *testing.T) {
 // 实时快照只覆盖速率，其余字段必须保留完整采集时的值。
 func TestApplyLiveRatesKeepsOtherFields(t *testing.T) {
 	current := []domain.InterfaceSnapshot{
-		{ID: "wan1", Name: "wan1", IsWAN: true, IP: "42.224.115.15", ISP: "CUCC", DialTime: "2026-12-05 02:00", RxBps: 1, TxBps: 2},
-		{ID: "lan1", Name: "lan1", IP: "10.10.0.1", RxBps: 3, TxBps: 4},
+		{ID: "wan1", Name: "wan1", IsWAN: true, IP: "203.0.113.15", ISP: "CUCC", DialTime: "2026-12-05 02:00", RxBps: 1, TxBps: 2},
+		{ID: "lan1", Name: "lan1", IP: "192.168.1.1", RxBps: 3, TxBps: 4},
 	}
 	live := []domain.InterfaceSnapshot{
 		{ID: "wan1", Name: "wan1", RxBps: 800_000, TxBps: 1_600_000},
@@ -48,7 +48,7 @@ func TestApplyLiveRatesKeepsOtherFields(t *testing.T) {
 	if current[0].RxBps != 800_000 || current[0].TxBps != 1_600_000 {
 		t.Fatalf("wan1 rates = %d/%d", current[0].RxBps, current[0].TxBps)
 	}
-	if current[0].IP != "42.224.115.15" || current[0].ISP != "CUCC" || current[0].DialTime != "2026-12-05 02:00" {
+	if current[0].IP != "203.0.113.15" || current[0].ISP != "CUCC" || current[0].DialTime != "2026-12-05 02:00" {
 		t.Fatalf("wan1 的静态字段被覆盖: %+v", current[0])
 	}
 	if !current[0].IsWAN {

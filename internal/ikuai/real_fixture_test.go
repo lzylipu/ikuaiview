@@ -60,12 +60,12 @@ func TestRealMonitorIfaceRates(t *testing.T) {
 		"results": map[string]any{
 			"iface_stream": []any{
 				map[string]any{
-					"interface": "wan1", "ip_addr": "42.224.115.15",
+					"interface": "wan1", "ip_addr": "203.0.113.15",
 					"upload": 88463, "download": 33997,
 					"total_up": 4031562513, "total_down": 56503715614,
 				},
 				map[string]any{
-					"interface": "lan1", "ip_addr": "10.10.0.1",
+					"interface": "lan1", "ip_addr": "192.168.1.1",
 					"upload": 117658, "download": 75991,
 				},
 			},
@@ -94,7 +94,7 @@ func TestRealMonitorLanipDevices(t *testing.T) {
 		"results": map[string]any{
 			"data": []any{
 				map[string]any{
-					"ip_addr": "10.10.0.7", "mac": "bc:24:11:db:da:cf", "termname": "imm-wrt",
+					"ip_addr": "192.168.1.7", "mac": "bc:24:11:00:00:01", "termname": "openwrt-lan",
 					"client_type": "Unknown", "download": 5215, "upload": 759,
 					"total_down": 47688556245, "total_up": 202587842, "connect_num": 7,
 				},
@@ -107,7 +107,7 @@ func TestRealMonitorLanipDevices(t *testing.T) {
 		t.Fatalf("devices = %d", len(snapshot.Devices))
 	}
 	device := snapshot.Devices[0]
-	if device.Name != "imm-wrt" || device.Connections != 7 {
+	if device.Name != "openwrt-lan" || device.Connections != 7 {
 		t.Fatalf("device = %+v", device)
 	}
 	if device.RxBps != 5215*8 || device.TxBps != 759*8 {
@@ -120,7 +120,7 @@ func TestRealHomepageWANMetadata(t *testing.T) {
 		"results": map[string]any{
 			"wan_stat": map[string]any{
 				"interface": "wan1", "parent_interface": "wan1",
-				"ip_addr": "42.224.115.15", "gateway": "42.224.112.1",
+				"ip_addr": "203.0.113.15", "gateway": "203.0.113.1",
 				"internet": "PPPOE", "isp": "CUCC", "result": "success",
 				"errmsg": "线路检测成功", "online_time": "30844",
 				"total": 527897461602, "dns1": "202.102.224.68", "dns2": "202.102.227.68",
@@ -136,7 +136,7 @@ func TestRealHomepageWANMetadata(t *testing.T) {
 	applyHomepage(&snapshot, raw)
 
 	wan := snapshot.Interfaces[0]
-	if wan.Gateway != "42.224.112.1" || wan.ISP != "CUCC" || wan.Internet != "PPPOE" {
+	if wan.Gateway != "203.0.113.1" || wan.ISP != "CUCC" || wan.Internet != "PPPOE" {
 		t.Fatalf("wan metadata = %+v", wan)
 	}
 	if wan.LineStatus != "success" || wan.DialSeconds != 30844 {

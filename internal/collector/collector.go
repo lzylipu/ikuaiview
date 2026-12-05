@@ -265,7 +265,7 @@ func (c *Collector) collectAndStore(ctx context.Context) {
 			}
 		}
 	}
-	// DHCP 租约里的名称/MAC 覆盖掉主路由看到的网桥 MAC 和 "imm-wrt"。
+	// DHCP 租约里的名称/MAC 覆盖掉主路由看到的网桥 MAC 和 "openwrt-lan"。
 	c.identityMu.RLock()
 	identities := c.identities
 	c.identityMu.RUnlock()

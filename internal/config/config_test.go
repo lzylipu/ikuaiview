@@ -20,7 +20,7 @@ func patch(t *testing.T, values map[string]any) map[string]json.RawMessage {
 
 func TestApplyPatchPreservesUnrelatedFields(t *testing.T) {
 	current := DefaultSettings()
-	current.RouterHost = "10.10.0.1"
+	current.RouterHost = "192.168.1.1"
 	current.RouterPort = 443
 	current.RouterUsername = "api"
 	current.RouterPassword = "secret"
@@ -32,7 +32,7 @@ func TestApplyPatchPreservesUnrelatedFields(t *testing.T) {
 	if updated.Theme != "light" {
 		t.Fatalf("theme = %q", updated.Theme)
 	}
-	if updated.RouterHost != "10.10.0.1" || updated.RouterPassword != "secret" {
+	if updated.RouterHost != "192.168.1.1" || updated.RouterPassword != "secret" {
 		t.Fatalf("connection fields were cleared: %+v", updated)
 	}
 }
@@ -68,9 +68,9 @@ func TestRetentionIsFixedAt48Hours(t *testing.T) {
 func TestRouterURLDefaultsPort(t *testing.T) {
 	settings := DefaultSettings()
 	settings.RouterScheme = "https"
-	settings.RouterHost = "10.10.0.1"
+	settings.RouterHost = "192.168.1.1"
 	settings.RouterPort = 0
-	if got := RouterURL(settings); got != "https://10.10.0.1:443" {
+	if got := RouterURL(settings); got != "https://192.168.1.1:443" {
 		t.Fatalf("RouterURL = %q", got)
 	}
 }
@@ -79,7 +79,7 @@ func TestSaveAndLoadSettingsRoundTrip(t *testing.T) {
 	dir := t.TempDir()
 	path := dir + "/settings.json"
 	settings := DefaultSettings()
-	settings.RouterHost = "10.10.0.1"
+	settings.RouterHost = "192.168.1.1"
 	settings.RouterPassword = "secret"
 	if err := SaveSettings(path, settings); err != nil {
 		t.Fatalf("save: %v", err)

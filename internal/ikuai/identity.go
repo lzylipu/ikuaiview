@@ -12,7 +12,7 @@ import (
 //	arp                       LAN 侧的 ARP 表，MAC 是真实链路地址
 //
 // 为什么非要这份缓存：主路由看到的终端的 MAC 常常是旁路由 / PVE 网桥的 MAC
-// （多台设备共用 bc:24:11:db:da:cf），名字也被统一成 imm-wrt；DHCP 租约和 ARP
+// （多台设备共用 bc:24:11:00:00:01），名字也被统一成 openwrt-lan；DHCP 租约和 ARP
 // 是按 IP 一对一的，不会串。两份都按 IP 合并，MAC 以 ARP 为准、名字以租约为准。
 func (b *Backend) FetchDeviceIdentities() ([]domain.DeviceIdentity, error) {
 	merged := make(map[string]domain.DeviceIdentity)
@@ -118,7 +118,7 @@ func parseIdentityRows(raw any) []domain.DeviceIdentity {
 
 // ApplyDeviceIdentities overwrites the name and MAC of every device whose IP
 // appears in the DHCP lease table. IP 是唯一可靠的关联键：主路由看到的 MAC
-// 常常是旁路由网桥的 MAC，多条终端共用同一个，名字也会被统一成 imm-wrt。
+// 常常是旁路由网桥的 MAC，多条终端共用同一个，名字也会被统一成 openwrt-lan。
 func ApplyDeviceIdentities(snapshot *domain.Snapshot, identities []domain.DeviceIdentity) {
 	if len(identities) == 0 {
 		return

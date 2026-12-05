@@ -40,7 +40,7 @@
 ### 设备名称 / MAC 纠正
 
 主路由在 `monitor_lanip` 里看到的终端 MAC，常常是旁路由或 PVE 网桥的 MAC
-（多台设备共用 `bc:24:11:db:da:cf`），名字也都被统一成 `imm-wrt`。后端因此每 60 秒
+（多台设备共用 `bc:24:11:00:00:01`），名字也都被统一成 `openwrt-lan`。后端因此每 60 秒
 从 `dhcp_lease` 和 `arp` 拉一次按 IP 索引的对应表：
 
 - 名字：租约表的 `termname` 优先，其次 ARP 的 `termname` / 主机名

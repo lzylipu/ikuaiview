@@ -100,7 +100,7 @@ func TestSaveSnapshotWritesOnlyInterfaceRows(t *testing.T) {
 	snapshot := domain.Snapshot{
 		CollectedAt: time.Now(),
 		Interfaces:  []domain.InterfaceSnapshot{{ID: "wan1", RxBps: 1000, TxBps: 500}},
-		Devices:     []domain.DeviceSnapshot{{IP: "10.10.0.9", Name: "飞牛"}},
+		Devices:     []domain.DeviceSnapshot{{IP: "192.168.1.9", Name: "NAS"}},
 	}
 	if err := store.SaveSnapshot(ctx, snapshot); err != nil {
 		t.Fatalf("save: %v", err)
@@ -124,14 +124,14 @@ func TestDeviceIdentityCache(t *testing.T) {
 	store := openTestStore(t)
 	ctx := context.Background()
 	rows := []domain.DeviceIdentity{
-		{IP: "10.10.0.2", MAC: "00:e0:4c:69:b8:9e", Name: "群晖", Hostname: "LZY"},
-		{IP: "10.10.0.9", MAC: "bc:24:11:74:9f:bd", Name: "飞牛"},
+		{IP: "192.168.1.2", MAC: "00:e0:4c:69:b8:9e", Name: "群晖", Hostname: "LZY"},
+		{IP: "192.168.1.9", MAC: "bc:24:11:aa:bb:cc", Name: "NAS"},
 	}
 	if err := store.SaveDeviceIdentities(ctx, rows); err != nil {
 		t.Fatalf("save: %v", err)
 	}
 	// 重写同一 IP 时应该覆盖而不是新增一行
-	if err := store.SaveDeviceIdentities(ctx, []domain.DeviceIdentity{{IP: "10.10.0.2", MAC: "aa:bb:cc:dd:ee:ff", Name: "群晖新"}}); err != nil {
+	if err := store.SaveDeviceIdentities(ctx, []domain.DeviceIdentity{{IP: "192.168.1.2", MAC: "aa:bb:cc:dd:ee:ff", Name: "群晖新"}}); err != nil {
 		t.Fatalf("resave: %v", err)
 	}
 	// 空结果不能把缓存清空
@@ -146,7 +146,7 @@ func TestDeviceIdentityCache(t *testing.T) {
 		t.Fatalf("identities = %d, want 2", len(loaded))
 	}
 	for _, item := range loaded {
-		if item.IP == "10.10.0.2" && (item.Name != "群晖新" || item.MAC != "aa:bb:cc:dd:ee:ff") {
+		if item.IP == "192.168.1.2" && (item.Name != "群晖新" || item.MAC != "aa:bb:cc:dd:ee:ff") {
 			t.Fatalf("identity not updated: %+v", item)
 		}
 	}
