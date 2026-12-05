@@ -8,6 +8,10 @@ import (
 	"github.com/lzylipu/ikuaiview/internal/domain"
 )
 
+// monthlyKeepDays 是本地保留的按天流量天数：一个月最多 31 天，留 40 天足够，
+// 也方便月初翻页时核对上个月最后几天。
+const monthlyKeepDays = 40
+
 // applyMonthlyUsage 把爱快给的本月按天流量落一份到 SQLite 并汇总。
 //
 // 为什么要落库：爱快自己的 iface_stat_data 只留一个月左右，而且一旦路由器
@@ -23,7 +27,12 @@ func (c *Collector) applyMonthlyUsage(ctx context.Context, snapshot *domain.Snap
 			c.logger.Error("save daily usage", "day", row.Day, "interface", row.Interface, "error", err)
 		}
 	}
+	// 只留最近 40 天，避免表无限长大。
+	if _, err := c.store.PruneDailyUsage(ctx, now.AddDate(0, 0, -monthlyKeepDays).Format("2006-01-02")); err != nil {
+		c.logger.Error("prune daily usage", "error", err)
+	}
 
+	// fromDay 固定是当月 1 号 → 每月 1 号自动从 0 重新累计。
 	down, up, days, err := c.store.SumDailyUsage(ctx, monthStart.Format("2006-01-02"), today)
 	if err != nil {
 		c.logger.Error("sum monthly usage", "error", err)

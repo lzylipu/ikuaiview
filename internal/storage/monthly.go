@@ -31,6 +31,9 @@ func (s *Store) UpsertDailyUsage(ctx context.Context, row domain.DailyUsage) err
 
 // SumDailyUsage 汇总 [fromDay, toDay]（含两端，格式 2006-01-02）的上传/下载，
 // 并返回实际有数据的天数，供前端判断数据完整度。
+//
+// 月初自动归零靠的就是 fromDay 传当月 1 号：上个月的日行还留在库里（方便回溯），
+// 但不会算进本月。
 func (s *Store) SumDailyUsage(ctx context.Context, fromDay, toDay string) (download, upload uint64, days int, err error) {
 	var down, up int64
 	row := s.db.QueryRowContext(ctx, `SELECT IFNULL(SUM(download),0), IFNULL(SUM(upload),0),
@@ -39,4 +42,15 @@ func (s *Store) SumDailyUsage(ctx context.Context, fromDay, toDay string) (downl
 		return 0, 0, 0, fmt.Errorf("sum daily usage: %w", err)
 	}
 	return uint64(down), uint64(up), days, nil
+}
+
+// PruneDailyUsage 删除 beforeDay 之前（不含当天）的日流量行。
+// 保留 40 天足够算本月，也不会让表无限长大。
+func (s *Store) PruneDailyUsage(ctx context.Context, beforeDay string) (int64, error) {
+	result, err := s.db.ExecContext(ctx, `DELETE FROM wan_daily_bytes WHERE day < ?`, beforeDay)
+	if err != nil {
+		return 0, fmt.Errorf("prune daily usage: %w", err)
+	}
+	deleted, _ := result.RowsAffected()
+	return deleted, nil
 }

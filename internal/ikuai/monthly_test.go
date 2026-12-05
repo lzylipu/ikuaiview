@@ -50,6 +50,61 @@ func TestApplyIfaceStatDataKeepsWANDailies(t *testing.T) {
 	_ = today
 }
 
+// 只保留最近的 40 天：更老的日行直接丢弃，避免越存越多。
+func TestApplyIfaceStatDataKeepsNewest40Days(t *testing.T) {
+	base := time.Date(2026, 12, 1, 23, 59, 59, 0, time.Local)
+	rows := make([]any, 0, 60)
+	for i := 0; i < 60; i++ {
+		ts := base.AddDate(0, 0, -i).Unix()
+		rows = append(rows, map[string]any{
+			"timestamp": ts, "interface": "wan1", "total_upload": "1", "total_download": "2",
+		})
+	}
+	snapshot := domain.Snapshot{
+		Interfaces: []domain.InterfaceSnapshot{{ID: "wan1", Name: "wan1", IsWAN: true}},
+	}
+	applyIfaceStatData(&snapshot, map[string]any{
+		"results": map[string]any{"iface_stat_data": rows},
+	})
+
+	if len(snapshot.Usage.Daily) != dailyUsageKeepDays {
+		t.Fatalf("daily rows = %d, want %d", len(snapshot.Usage.Daily), dailyUsageKeepDays)
+	}
+	// 保留的必须是最近的那批：最新一天是 base，最旧一天是 base-39。
+	if snapshot.Usage.Daily[0].Day != base.AddDate(0, 0, -(dailyUsageKeepDays-1)).Format("2006-01-02") {
+		t.Fatalf("oldest kept day = %s", snapshot.Usage.Daily[0].Day)
+	}
+	if last := snapshot.Usage.Daily[len(snapshot.Usage.Daily)-1].Day; last != base.Format("2006-01-02") {
+		t.Fatalf("newest kept day = %s", last)
+	}
+}
+
+// 多 WAN 时也只取第一个 WAN 口，避免把多条线路的同一天叠加。
+func TestApplyIfaceStatDataUsesOnlyPrimaryWAN(t *testing.T) {
+	ts := time.Date(2026, 12, 1, 23, 59, 59, 0, time.Local).Unix()
+	snapshot := domain.Snapshot{
+		Interfaces: []domain.InterfaceSnapshot{
+			{ID: "wan1", Name: "wan1", IsWAN: true},
+			{ID: "wan2", Name: "wan2", IsWAN: true},
+			{ID: "lan1", Name: "lan1"},
+		},
+	}
+	applyIfaceStatData(&snapshot, map[string]any{
+		"results": map[string]any{"iface_stat_data": []any{
+			map[string]any{"timestamp": ts, "interface": "wan1", "total_upload": "10", "total_download": "100"},
+			map[string]any{"timestamp": ts, "interface": "wan2", "total_upload": "20", "total_download": "200"},
+			map[string]any{"timestamp": ts, "interface": "lan1", "total_upload": "30", "total_download": "300"},
+		}},
+	})
+
+	if len(snapshot.Usage.Daily) != 1 {
+		t.Fatalf("daily rows = %d, want 1: %+v", len(snapshot.Usage.Daily), snapshot.Usage.Daily)
+	}
+	if row := snapshot.Usage.Daily[0]; row.Interface != "wan1" || row.Download != 100 || row.Upload != 10 {
+		t.Fatalf("row = %+v, want wan1 100/10", row)
+	}
+}
+
 // 「本月用量」直接用爱快 wan_stat.total；今天的小时桶只累计今天 0 点之后的，
 // 昨天的桶不能混进来（否则本月累计会多算将近一天）。
 func TestApplyHomepageMonthlyTotalAndTodayBuckets(t *testing.T) {

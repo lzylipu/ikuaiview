@@ -1,6 +1,7 @@
 package ikuai
 
 import (
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -41,9 +42,9 @@ func (b *Backend) Collect() (domain.Snapshot, error) {
 	} else {
 		applySystemStat(&snapshot, raw)
 	}
-	// TYPE=all 默认只回最近 100 行（约半个月），limit 要给足，否则本月初的
-	// 日统计拿不到，本月累计就会少算前几天。
-	if raw, err := b.client.Call("monitor_iface", map[string]any{"TYPE": "all", "limit": "0,1000"}); err != nil {
+	// iface_stat_data 只能整体请求（爱快不支持按接口过滤），行数给足才能覆盖
+	// 整月；解析时只保留 primary WAN 一个接口、最多 40 天。
+	if raw, err := b.client.Call("monitor_iface", map[string]any{"TYPE": "all", "limit": wanDailyLimit}); err != nil {
 		recordError(err)
 	} else {
 		applyInterfaces(&snapshot, raw)
@@ -330,9 +331,22 @@ func applyHomepage(snapshot *domain.Snapshot, raw any) {
 	}
 }
 
+// dailyUsageKeepDays 是本地保留的按天流量天数：一个月最多 31 天，留 40 天足够，
+// 也方便月初翻页时核对上个月最后几天。
+const dailyUsageKeepDays = 40
+
+// wanDailyLimit 是向爱快请求的 iface_stat_data 行数上限。
+// 爱快不支持按接口过滤，且返回顺序是从旧到新、所有接口混在一起（6 个网口 ×
+// 一个月 ≈ 190 行），给少了就拿不到最近的日期，所以这里给足；真正保留的
+// 只有 primary WAN 一个接口、最多 40 天。
+const wanDailyLimit = "0,400"
+
 // applyIfaceStatData 把爱快的按天接口统计（monitor_iface 的 iface_stat_data）
-// 转成本月的日明细。这些行是「每接口每天一条」的独立日增量，跨重拨、跨重启
-// 都不清零，所以是算本月累计的正确原料。
+// 转成本月的日明细。
+//
+// 只取 primary WAN（如 wan1）：lan1 里混着内网互访、旁路由等流量，加上会重复
+// 计算；eth* 是物理网卡，和 WAN 口是同一份流量。这些行是「每接口每天一条」
+// 的独立日增量，跨重拨、跨重启都不清零，所以是算本月累计的正确原料。
 func applyIfaceStatData(snapshot *domain.Snapshot, raw any) {
 	root := object(raw)
 	results := object(root["results"])
@@ -343,19 +357,21 @@ func applyIfaceStatData(snapshot *domain.Snapshot, raw any) {
 	if len(rows) == 0 {
 		return
 	}
-	wan := make(map[string]bool, len(snapshot.Interfaces))
+	primary := ""
 	for _, item := range snapshot.Interfaces {
-		if item.IsWAN {
-			wan[item.Name] = true
+		if item.IsWAN && item.Name != "" {
+			primary = item.Name
+			break
 		}
+	}
+	if primary == "" {
+		return
 	}
 	// 同一接口同一天可能出现重复行，保留较大的那份。
 	byKey := make(map[string]domain.DailyUsage, len(rows))
-	order := make([]string, 0, len(rows))
 	for _, item := range rows {
 		row := object(item)
-		name := stringField(row, "interface")
-		if !wan[name] {
+		if stringField(row, "interface") != primary {
 			continue
 		}
 		ts := int64Field(row, "timestamp")
@@ -364,23 +380,29 @@ func applyIfaceStatData(snapshot *domain.Snapshot, raw any) {
 		}
 		entry := domain.DailyUsage{
 			Day:       time.Unix(ts, 0).Format("2006-01-02"),
-			Interface: name,
+			Interface: primary,
 			Download:  uint64(numberField(row, "total_download", "download")),
 			Upload:    uint64(numberField(row, "total_upload", "upload")),
 		}
-		key := entry.Day + "|" + entry.Interface
-		if existing, ok := byKey[key]; ok {
+		if existing, ok := byKey[entry.Day]; ok {
 			if entry.Download+entry.Upload <= existing.Download+existing.Upload {
 				continue
 			}
-			byKey[key] = entry
-			continue
 		}
-		byKey[key] = entry
-		order = append(order, key)
+		byKey[entry.Day] = entry
 	}
-	for _, key := range order {
-		snapshot.Usage.Daily = append(snapshot.Usage.Daily, byKey[key])
+	days := make([]string, 0, len(byKey))
+	for day := range byKey {
+		days = append(days, day)
+	}
+	// 只保留最近 dailyUsageKeepDays 天，多出来的旧日子直接丢掉。
+	sort.Sort(sort.Reverse(sort.StringSlice(days)))
+	if len(days) > dailyUsageKeepDays {
+		days = days[:dailyUsageKeepDays]
+	}
+	sort.Strings(days)
+	for _, day := range days {
+		snapshot.Usage.Daily = append(snapshot.Usage.Daily, byKey[day])
 	}
 }
 
