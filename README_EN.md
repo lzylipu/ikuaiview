@@ -196,7 +196,7 @@ curl -D - -H "Origin: http://example.com" http://<host>:3000/api/metrics-lite
 |---|---|
 | `cpu` | CPU load percentage — same source as `system.cpu_load` in `/api/status`, one decimal |
 | `mem` | Memory percentage `(total_memory − free_memory) / total_memory × 100`, one decimal; `null` when `total_memory` is 0 |
-| `download_bps` / `upload_bps` | Sum of all WAN rates, identical to `isp.download_bps` / `isp.upload_bps` in `/api/status`, in bytes/s |
+| `download_bps` / `upload_bps` | Sum of all WAN rates in **bytes per second**: `/api/status` `isp.download_bps` / `isp.upload_bps` divided by 8. Matches the iKuai panel (100 KB/s there = 102400 here) |
 | `ts` | Sample time (UTC, millisecond precision) |
 
 - Values are read straight from the latest in-memory snapshot: **no extra collection, no DB

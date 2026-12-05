@@ -118,7 +118,7 @@ curl -D - -H "Origin: http://example.com" http://<主机IP>:3000/api/metrics-lit
 |---|---|
 | `cpu` | `system.cpu_load`（已 ×100），1 位小数 |
 | `mem` | `(total_memory − free_memory) / total_memory × 100`，1 位小数；`total_memory` 为 0 → `null` |
-| `download_bps` / `upload_bps` | `isp.download_bps` / `isp.upload_bps`（所有 WAN 口合计），单位 B/s |
+| `download_bps` / `upload_bps` | `isp.download_bps` / `isp.upload_bps`（所有 WAN 口合计）÷ 8，单位**字节/秒**，与爱快面板 KB/s 对齐 |
 | `ts` | 本次采样时间，UTC 毫秒 |
 
 - 数据来自 `collector.Snapshot()` 那份内存快照，和 `/api/status` 走同一个 `wanRateTotals()`，

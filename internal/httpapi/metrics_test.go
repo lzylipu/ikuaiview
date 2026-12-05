@@ -24,8 +24,9 @@ func sampleSnapshot() domain.Snapshot {
 		},
 		Interfaces: []domain.InterfaceSnapshot{
 			// 只有 WAN 口的速率进合计，lan1 的必须被忽略。
-			{ID: "1", Name: "wan1", IsWAN: true, Running: true, RxBps: 386_088, TxBps: 3_125_904},
-			{ID: "2", Name: "lan1", Running: true, RxBps: 900, TxBps: 800},
+			// RxBps/TxBps 内部口径是 bit/s，所以要 ×8 才对应 386088 B/s。
+			{ID: "1", Name: "wan1", IsWAN: true, Running: true, RxBps: 386_088 * 8, TxBps: 3_125_904 * 8},
+			{ID: "2", Name: "lan1", Running: true, RxBps: 900 * 8, TxBps: 800 * 8},
 		},
 	}
 }
@@ -117,14 +118,16 @@ func TestMetricsLiteMatchesDashboardPayload(t *testing.T) {
 		t.Fatalf("mem = %v, want %v (±0.05)", body.Memory, wantMem)
 	}
 
-	if want, ok := isp["download_bps"].(uint64); !ok || body.DownloadBps == nil || *body.DownloadBps != want {
-		t.Fatalf("download_bps = %v, want %v", body.DownloadBps, isp["download_bps"])
+	if want, ok := isp["download_bps"].(uint64); !ok || body.DownloadBps == nil || *body.DownloadBps != want/8 {
+		t.Fatalf("download_bps = %v, want %v (isp/8)", body.DownloadBps, isp["download_bps"])
 	}
-	if want, ok := isp["upload_bps"].(uint64); !ok || body.UploadBps == nil || *body.UploadBps != want {
-		t.Fatalf("upload_bps = %v, want %v", body.UploadBps, isp["upload_bps"])
+	if want, ok := isp["upload_bps"].(uint64); !ok || body.UploadBps == nil || *body.UploadBps != want/8 {
+		t.Fatalf("upload_bps = %v, want %v (isp/8)", body.UploadBps, isp["upload_bps"])
 	}
+	// 内部口径是 bit/s（386088 B/s × 8），对外端点必须 ÷8 还原成字节/秒，
+	// 否则外部脚本会把 275 KB/s 显示成 2.2 MB/s。
 	if *body.DownloadBps != 386_088 || *body.UploadBps != 3_125_904 {
-		t.Fatalf("rates = %d/%d, want 386088/3125904", *body.DownloadBps, *body.UploadBps)
+		t.Fatalf("rates = %d/%d, want 386088/3125904 bytes per second", *body.DownloadBps, *body.UploadBps)
 	}
 	if body.Timestamp != "2026-12-05T04:07:31.124Z" {
 		t.Fatalf("ts = %q", body.Timestamp)

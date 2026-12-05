@@ -16,6 +16,11 @@ import (
 const metricsLitePath = "/api/metrics-lite"
 
 // metricsLitePayload 的字段顺序就是线上 JSON 的字段顺序，别随手调换。
+//
+// 速率单位是「字节/秒」，和爱快面板的 KB/s 一一对应（×1024）。注意
+// /api/status 里的 download_bps / upload_bps 是「位/秒」，冻结的看板前端
+// 自己会 ÷8 再按 1024 进位；对外端点这里直接把 ÷8 做掉，外部脚本拿到的
+// 就是能直接当 B/s 用的数，不会比爱快面板大 8 倍。
 type metricsLitePayload struct {
 	CPU         any    `json:"cpu"`
 	Memory      any    `json:"mem"`
@@ -35,9 +40,9 @@ func newMetricsLitePayload(snapshot domain.Snapshot) metricsLitePayload {
 	if percent, ok := memoryUsedPercent(snapshot.System); ok {
 		payload.Memory = formatDecimal(percent)
 	}
-	down, up := wanRateTotals(snapshot.Interfaces)
-	payload.DownloadBps = down
-	payload.UploadBps = up
+	downBits, upBits := wanRateTotals(snapshot.Interfaces)
+	payload.DownloadBps = downBits / 8
+	payload.UploadBps = upBits / 8
 	return payload
 }
 

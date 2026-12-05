@@ -195,7 +195,7 @@ curl -D - -H "Origin: http://example.com" http://<主机IP>:3000/api/metrics-lit
 |---|---|
 | `cpu` | CPU 占用百分比，与 `/api/status` 的 `system.cpu_load` 同源，1 位小数 |
 | `mem` | 内存占用百分比 `(total_memory − free_memory) / total_memory × 100`，1 位小数；`total_memory` 为 0 时 `null` |
-| `download_bps` / `upload_bps` | 所有 WAN 口速率合计，等于 `/api/status` 的 `isp.download_bps` / `isp.upload_bps`，单位 B/s |
+| `download_bps` / `upload_bps` | 所有 WAN 口速率合计，单位**字节/秒**：等于 `/api/status` 的 `isp.download_bps` / `isp.upload_bps` ÷ 8。和爱快面板显示的 KB/s 对得上（爱快 100 KB/s = 这里 102400） |
 | `ts` | 本次采样时间（UTC，毫秒精度） |
 
 - 数值直接取自内存里那份最新快照：**不触发采集、不查库、不增加爱快请求频率**。
