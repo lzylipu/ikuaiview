@@ -80,7 +80,7 @@ TLS 必须穿过完整代理链路跟目标协商成功才结束，这个数字�
 
 后端附带的独立静态页（`dist/admin.html`），**不修改前端 SPA**，包含：
 
-- 连接状态：爱快在线状态、固件版本、WAN 地址、终端数、最后采集时间（10 秒自动刷新）
+- 连接状态：爱快在线状态、固件版本、WAN 地址、终端数、最后采集时间（CPU / 内存 / 速率每秒刷新，设备列表 10 秒一轮）
 - iKuai 连接：主机 / 端口 / HTTPS·HTTP / 用户名 / 密码（留空不修改）/ 允许自签证书，带「测试连接」
 - 采集与保留：轮询间隔、探测间隔、数据保留（**固定按自然日保留 48–72 小时**，每天 03:00 清理，不可调）
 - 数据存储：数据目录、数据库文件、库大小、各表记录数、保留窗口、设备名称缓存条数、「立即清理过期数据」
@@ -122,7 +122,9 @@ curl -D - -H "Origin: http://example.com" http://<主机IP>:3000/api/metrics-lit
 | `ts` | 本次采样时间，UTC 毫秒 |
 
 - 数据来自 `collector.Snapshot()` 那份内存快照，和 `/api/status` 走同一个 `wanRateTotals()`，
-  不另行采集、不查库、不增加爱快请求。
+  不另行采集、不查库、不增加爱快请求。快照里的 CPU / 内存 / 速率由采集器的「实时通道」
+  每秒刷新一次（2 个轻量只读调用：`sysstat TYPE=cpu,memory` + `monitor_iface TYPE=iface_stream`），
+  设备列表、DHCP、流量记账仍按 10 秒的完整采集间隔走，历史曲线不受影响。
 - 响应体约 100 字节；四个指标取不到时给 `null`，HTTP 仍 200。
 - 响应头：`Access-Control-Allow-Origin: *`、`Access-Control-Allow-Methods: GET, OPTIONS`、
   `Access-Control-Allow-Headers: *`；`OPTIONS` 预检返回 `204`。非 GET/OPTIONS 返回 `405` + `Allow`。

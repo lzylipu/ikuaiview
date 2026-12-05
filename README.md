@@ -25,7 +25,7 @@ It collapses the old 3-container stack (exporter + Prometheus + dashboard) into 
 ## ✨ 特性 / Features
 
 - 🐳 **单容器**：`docker compose up -d` 即完成，镜像 27 MB（alpine + 静态 Go 二进制，无 CGO）
-- 📊 **实时看板**：WebSocket 推送，10 秒一轮；速率曲线 1 小时 / 24 小时
+- 📊 **实时看板**：CPU / 内存 / 速率每秒刷新（对齐爱快面板），设备与流量记账 10 秒一轮；速率曲线 1 小时 / 24 小时
 - 🖥️ **系统状态**：CPU、内存、磁盘、运行时长、固件版本（真实采集，非估算）
 - 🌐 **WAN 详情**：PPPoE 拨号时长 / 连接时间、公网 IP、网关、DNS、ISP、上下行累计
 - 📶 **终端列表**：每台设备的实时速率与累计流量，名称/MAC 由 DHCP 租约 + ARP 按 IP 纠正
@@ -198,7 +198,8 @@ curl -D - -H "Origin: http://example.com" http://<主机IP>:3000/api/metrics-lit
 | `download_bps` / `upload_bps` | 所有 WAN 口速率合计，单位**字节/秒**：等于 `/api/status` 的 `isp.download_bps` / `isp.upload_bps` ÷ 8。和爱快面板显示的 KB/s 对得上（爱快 100 KB/s = 这里 102400） |
 | `ts` | 本次采样时间（UTC，毫秒精度） |
 
-- 数值直接取自内存里那份最新快照：**不触发采集、不查库、不增加爱快请求频率**。
+- 数值直接取自内存里那份最新快照：**不触发采集、不查库、不增加爱快请求频率** —— 后端本来
+  就每秒刷新一次 CPU / 内存 / 速率（只打 2 个轻量只读接口，不写数据库），所以这里拿到的就是秒级数据，和爱快面板同步。
 - 还没采到数据时四个指标给 `null`，HTTP 仍然是 200。
 - CORS 只开在这一个端点：`Access-Control-Allow-Origin: *`、`Allow-Methods: GET, OPTIONS`、
   `Allow-Headers: *`，预检 `OPTIONS` 返回 `204`。`/api/config`、`/api/storage/prune` 等写接口**不带** CORS 头。

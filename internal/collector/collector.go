@@ -68,6 +68,58 @@ func (c *Collector) Configure(rt Runtime) {
 
 const identityEvery = 60 * time.Second
 
+// liveEvery 是两次完整采集之间刷新实时量的间隔。爱快面板本身就是秒级刷新，
+// 这里跟它对齐；只打两个轻量只读接口，不写库。
+const liveEvery = time.Second
+
+// collectLive 把 CPU / 内存 / 接口瞬时速率合并进当前快照，并通知 WebSocket
+// 客户端。完全不落盘，历史曲线仍按完整采集的间隔写入。
+func (c *Collector) collectLive(ctx context.Context) {
+	c.mu.RLock()
+	backend := c.rt.Backend
+	c.mu.RUnlock()
+	if backend == nil {
+		return
+	}
+	live, err := backend.CollectLive()
+	if err != nil && live.CollectedAt.IsZero() {
+		return
+	}
+	c.mu.Lock()
+	// 只在本来就有快照时合并，避免首帧半成品覆盖完整数据。
+	if !c.snapshot.CollectedAt.IsZero() {
+		if live.System.CPULoad > 0 {
+			c.snapshot.System.CPULoad = live.System.CPULoad
+		}
+		if live.System.TotalMemory > 0 {
+			c.snapshot.System.TotalMemory = live.System.TotalMemory
+			c.snapshot.System.FreeMemory = live.System.FreeMemory
+			c.snapshot.System.MemoryUsed = live.System.MemoryUsed
+			c.snapshot.System.MemoryTotalRaw = live.System.MemoryTotalRaw
+			c.snapshot.System.MemoryFreeRaw = live.System.MemoryFreeRaw
+		}
+		applyLiveRates(c.snapshot.Interfaces, live.Interfaces)
+		c.snapshot.CollectedAt = live.CollectedAt
+	}
+	c.mu.Unlock()
+	c.notify()
+}
+
+// applyLiveRates 按接口名把最新的瞬时速率写回已有快照，其余字段（IP、拨号时长、
+// ISP 等）保持完整采集时的值不动。
+func applyLiveRates(current []domain.InterfaceSnapshot, live []domain.InterfaceSnapshot) {
+	for index := range current {
+		for _, item := range live {
+			if item.ID != current[index].ID && item.Name != current[index].Name {
+				continue
+			}
+			current[index].RxBps = item.RxBps
+			current[index].TxBps = item.TxBps
+			break
+		}
+	}
+}
+
 // loadIdentities rehydrates the DHCP identity cache from SQLite so that names
 // and MACs survive a container restart even before the first router poll.
 func (c *Collector) loadIdentities() {
@@ -125,6 +177,19 @@ func (c *Collector) refreshIdentities(ctx context.Context) {
 }
 
 func (c *Collector) Start(ctx context.Context) {
+	// 实时通道：每秒刷一次 CPU / 内存 / 接口速率，跟爱快面板同节拍。
+	go func() {
+		ticker := time.NewTicker(liveEvery)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				c.collectLive(ctx)
+			}
+		}
+	}()
 	go func() {
 		ticker := time.NewTicker(time.Second)
 		defer ticker.Stop()

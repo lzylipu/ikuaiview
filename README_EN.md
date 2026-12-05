@@ -200,7 +200,9 @@ curl -D - -H "Origin: http://example.com" http://<host>:3000/api/metrics-lite
 | `ts` | Sample time (UTC, millisecond precision) |
 
 - Values are read straight from the latest in-memory snapshot: **no extra collection, no DB
-  query, no additional iKuai API calls**.
+  query, no additional iKuai API calls** — the collector already refreshes CPU / memory / rates
+  once per second (two light read-only calls, nothing written to SQLite), so these are
+  second-by-second values that stay in sync with the iKuai panel.
 - Before the first sample the four metrics are `null`; the HTTP status is still 200.
 - CORS is limited to this endpoint: `Access-Control-Allow-Origin: *`,
   `Allow-Methods: GET, OPTIONS`, `Allow-Headers: *`, and `OPTIONS` preflight returns `204`.

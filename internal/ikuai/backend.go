@@ -69,6 +69,40 @@ func (b *Backend) Collect() (domain.Snapshot, error) {
 	return snapshot, nil
 }
 
+// CollectLive 只刷新每秒都会变的实时量：CPU / 内存 / 各接口瞬时速率。
+//
+// 只打两个轻量接口（sysstat 的 cpu,memory 和 monitor_iface 的 iface_stream），
+// 不碰设备列表、不做首页统计、不写库，所以可以 1 秒跑一次；完整采集仍然按
+// 配置的轮询间隔（默认 10 秒）走 Collect()，历史曲线也只按那个间隔落盘。
+func (b *Backend) CollectLive() (domain.Snapshot, error) {
+	snapshot := domain.Snapshot{CollectedAt: time.Now(), Interfaces: []domain.InterfaceSnapshot{}}
+	var firstError error
+	if raw, err := b.client.Call("sysstat", map[string]any{"TYPE": "cpu,memory"}); err != nil {
+		firstError = err
+	} else {
+		root := object(raw)
+		results := object(root["results"])
+		if len(results) == 0 {
+			results = root
+		}
+		if value := results["cpu"]; value != nil {
+			snapshot.System.CPULoad = cpuRatio(value)
+		}
+		if value := object(results["memory"]); len(value) > 0 {
+			applyMemory(&snapshot.System, value)
+		}
+	}
+	if raw, err := b.client.Call("monitor_iface", map[string]any{"TYPE": "iface_stream"}); err != nil {
+		if firstError == nil {
+			firstError = err
+		}
+	} else {
+		// 复用完整采集的解析逻辑，单位同样是字节/秒 ×8 → 内部 bit/s。
+		applyInterfaces(&snapshot, raw)
+	}
+	return snapshot, firstError
+}
+
 func applySystemStat(snapshot *domain.Snapshot, raw any) {
 	root := object(raw)
 	results := object(root["results"])
