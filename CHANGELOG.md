@@ -120,7 +120,7 @@
   - 所有 chunk 统一 `import` 唯一入口 `index-RXv015.js`
   - `index-B2SGRze5.js` / `index-Bl7HeTzf.js` 改为 re-export 薄 shim（禁止再放完整副本）
   - snapshot/update 后 `_syncIdentityDom` 把公网/网关/DNS/总连接写入 DOM（不改布局）
-- 测试机 `10.10.0.8:9190` 桌面 1440 + 移动 390 DOM 双验绿
+- 测试机 `192.168.1.10:9190` 桌面 1440 + 移动 390 DOM 双验绿
 
 ## v037 — 2026-08-06
 
