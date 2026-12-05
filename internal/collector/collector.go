@@ -271,6 +271,9 @@ func (c *Collector) collectAndStore(ctx context.Context) {
 	c.identityMu.RUnlock()
 	ikuai.ApplyDeviceIdentities(&snapshot, identities)
 
+	// 本月累计：爱快日统计落库 + 汇总（跨 PPPoE 重拨、跨重启都不断）。
+	c.applyMonthlyUsage(ctx, &snapshot)
+
 	c.mu.Lock()
 	// Probe results are refreshed on their own cadence.
 	snapshot.Probes = c.snapshot.Probes

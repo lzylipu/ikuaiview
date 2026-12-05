@@ -41,10 +41,14 @@ func (b *Backend) Collect() (domain.Snapshot, error) {
 	} else {
 		applySystemStat(&snapshot, raw)
 	}
-	if raw, err := b.client.Call("monitor_iface", map[string]any{"TYPE": "all"}); err != nil {
+	// TYPE=all 默认只回最近 100 行（约半个月），limit 要给足，否则本月初的
+	// 日统计拿不到，本月累计就会少算前几天。
+	if raw, err := b.client.Call("monitor_iface", map[string]any{"TYPE": "all", "limit": "0,1000"}); err != nil {
 		recordError(err)
 	} else {
 		applyInterfaces(&snapshot, raw)
+		// 依赖上一步识别出的 WAN 接口名，所以必须放在 applyInterfaces 之后。
+		applyIfaceStatData(&snapshot, raw)
 	}
 	if raw, err := b.client.Call("homepage", map[string]any{"TYPE": "all"}); err != nil {
 		recordError(err)
@@ -273,31 +277,110 @@ func applyHomepage(snapshot *domain.Snapshot, raw any) {
 		}
 	}
 
-	// wan_traffic_history provides per-hour buckets; the current month is the
-	// subset of buckets that falls inside the current calendar month.
+	// wan_traffic_history 只覆盖最近 24 小时（每小时一个桶）。它算不出「本月」，
+	// 只能代表今天 0 点到现在，所以这里按「今天」切一刀，作为本月的最后一天。
 	if history := object(results["wan_traffic_history"]); len(history) > 0 {
 		points := slice(history["points"])
 		now := time.Now()
-		monthStart := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, now.Location()).Unix()
+		todayStart := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location()).Unix()
+		var todayDown, todayUp uint64
 		for _, item := range points {
 			row := object(item)
-			start := int64Field(row, "start_time")
-			if start < monthStart {
+			if int64Field(row, "start_time") < todayStart {
 				continue
 			}
-			snapshot.Usage.MonthDownloadList = append(snapshot.Usage.MonthDownloadList, uint64(numberField(row, "download")))
-			snapshot.Usage.MonthUploadList = append(snapshot.Usage.MonthUploadList, uint64(numberField(row, "upload")))
+			todayDown += uint64(numberField(row, "download"))
+			todayUp += uint64(numberField(row, "upload"))
 		}
-		for _, value := range snapshot.Usage.MonthDownloadList {
-			snapshot.Usage.MonthDownload += value
-		}
-		for _, value := range snapshot.Usage.MonthUploadList {
-			snapshot.Usage.MonthUpload += value
+		if todayDown > 0 || todayUp > 0 {
+			// 今天的日统计还没归档，用整点桶先顶上；明天爱快会给出完整的
+			// 日行，落库时取两者较大值，不会重复累加。
+			// 注意：wan_traffic_history 是所有 WAN 的合计，只有单 WAN 时才能
+			// 直接记到该接口名下；多 WAN 就不写，等爱快次日归档，避免重复累加。
+			wanName := ""
+			wanCount := 0
+			for _, item := range snapshot.Interfaces {
+				if !item.IsWAN || item.Name == "" {
+					continue
+				}
+				wanCount++
+				if wanCount == 1 {
+					wanName = item.Name
+				}
+			}
+			if wanCount == 1 {
+				snapshot.Usage.Daily = append(snapshot.Usage.Daily, domain.DailyUsage{
+					Day:       now.Format("2006-01-02"),
+					Interface: wanName,
+					Download:  todayDown,
+					Upload:    todayUp,
+				})
+			}
 		}
 	}
 
 	if isp := stringField(object(results["wan_stat"]), "isp"); isp != "" {
 		snapshot.Usage.ISP = isp
+	}
+
+	// wan_stat.total 是爱快首页「本月数据使用情况」用的那个数：月初零点清零，
+	// 跨 PPPoE 重拨不变。「本月用量」卡片直接用它，不再拿 24 小时表凑。
+	if total := numberField(object(results["wan_stat"]), "total"); total > 0 {
+		snapshot.Usage.MonthTotal = uint64(total)
+	}
+}
+
+// applyIfaceStatData 把爱快的按天接口统计（monitor_iface 的 iface_stat_data）
+// 转成本月的日明细。这些行是「每接口每天一条」的独立日增量，跨重拨、跨重启
+// 都不清零，所以是算本月累计的正确原料。
+func applyIfaceStatData(snapshot *domain.Snapshot, raw any) {
+	root := object(raw)
+	results := object(root["results"])
+	if len(results) == 0 {
+		results = root
+	}
+	rows := slice(results["iface_stat_data"])
+	if len(rows) == 0 {
+		return
+	}
+	wan := make(map[string]bool, len(snapshot.Interfaces))
+	for _, item := range snapshot.Interfaces {
+		if item.IsWAN {
+			wan[item.Name] = true
+		}
+	}
+	// 同一接口同一天可能出现重复行，保留较大的那份。
+	byKey := make(map[string]domain.DailyUsage, len(rows))
+	order := make([]string, 0, len(rows))
+	for _, item := range rows {
+		row := object(item)
+		name := stringField(row, "interface")
+		if !wan[name] {
+			continue
+		}
+		ts := int64Field(row, "timestamp")
+		if ts <= 0 {
+			continue
+		}
+		entry := domain.DailyUsage{
+			Day:       time.Unix(ts, 0).Format("2006-01-02"),
+			Interface: name,
+			Download:  uint64(numberField(row, "total_download", "download")),
+			Upload:    uint64(numberField(row, "total_upload", "upload")),
+		}
+		key := entry.Day + "|" + entry.Interface
+		if existing, ok := byKey[key]; ok {
+			if entry.Download+entry.Upload <= existing.Download+existing.Upload {
+				continue
+			}
+			byKey[key] = entry
+			continue
+		}
+		byKey[key] = entry
+		order = append(order, key)
+	}
+	for _, key := range order {
+		snapshot.Usage.Daily = append(snapshot.Usage.Daily, byKey[key])
 	}
 }
 
@@ -328,8 +411,8 @@ func applyInterfaces(snapshot *domain.Snapshot, raw any) {
 		}
 		downloadValue, _ := firstValue(row, "download", "down", "rx")
 		uploadValue, _ := firstValue(row, "upload", "up", "tx")
-		totalDownValue, _ := firstValue(row, "total_download", "totaldown", "rx_total")
-		totalUpValue, _ := firstValue(row, "total_upload", "totalup", "tx_total")
+		totalDownValue, _ := firstValue(row, "total_download", "total_down", "totaldown", "rx_total")
+		totalUpValue, _ := firstValue(row, "total_upload", "total_up", "totalup", "tx_total")
 		download, _ := ParseNumber(downloadValue)
 		upload, _ := ParseNumber(uploadValue)
 		totalDown, _ := ParseNumber(totalDownValue)

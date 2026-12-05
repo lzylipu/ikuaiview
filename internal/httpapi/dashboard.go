@@ -76,11 +76,15 @@ func (a *API) dashboardPayload(r *http.Request, withHistory bool) map[string]any
 		})
 	}
 
-	monthlyUsageGB := float64(snapshot.Usage.MonthDownload+snapshot.Usage.MonthUpload) / (1024 * 1024 * 1024)
-	monthlyCovered := int64(len(snapshot.Usage.MonthDownloadList)) * 3600
-	if monthlyCovered == 0 && snapshot.Usage.TotalDownload > 0 {
-		// Fall back to the elapsed time of the current month so the monthly
-		// usage card does not divide by zero.
+	// 「本月用量」= 爱快 wan_stat.total（月初零点清零的单值，跨重拨不变）；
+	// 拿不到才退回「本月下载 + 本月上传」。
+	monthlyUsageGB := float64(snapshot.Usage.MonthTotal) / (1024 * 1024 * 1024)
+	if monthlyUsageGB <= 0 {
+		monthlyUsageGB = float64(snapshot.Usage.MonthDownload+snapshot.Usage.MonthUpload) / (1024 * 1024 * 1024)
+	}
+	monthlyCovered := snapshot.Usage.MonthCoveredSeconds
+	if monthlyCovered <= 0 {
+		// 本月已过的秒数，只用于前端展示「统计了多久」，标签固定是「本月用量」。
 		now := time.Now()
 		monthStart := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, now.Location())
 		monthlyCovered = int64(now.Sub(monthStart).Seconds())
@@ -102,7 +106,7 @@ func (a *API) dashboardPayload(r *http.Request, withHistory bool) map[string]any
 		"connections": map[string]any{
 			"tcp": snapshot.Connections.TCP, "udp": snapshot.Connections.UDP, "icmp": snapshot.Connections.ICMP,
 		},
-		"homepage_wan_month_total_bytes": snapshot.Usage.TotalDownload + snapshot.Usage.TotalUpload,
+		"homepage_wan_month_total_bytes": snapshot.Usage.MonthTotal,
 	}
 	if primary != nil {
 		extra["dns"] = primary.DNS
@@ -158,11 +162,14 @@ func (a *API) dashboardPayload(r *http.Request, withHistory bool) map[string]any
 		"isp": map[string]any{
 			"name": snapshot.Usage.ISP, "online": online, "monthly_usage_gb": monthlyUsageGB,
 			"monthly_usage_covered_seconds": monthlyCovered,
-			"download_bps":                  wanDown, "upload_bps": wanUp,
+			// 兼容旧前端字段名：这两个就是「本月累计下载 / 上传」。
+			"download_bps": wanDown, "upload_bps": wanUp,
 			"connection_count":     snapshot.Connections.TCP + snapshot.Connections.UDP + snapshot.Connections.ICMP,
 			"wans":                 wansISP,
-			"total_download_bytes": snapshot.Usage.TotalDownload,
-			"total_upload_bytes":   snapshot.Usage.TotalUpload,
+			"total_download_bytes": snapshot.Usage.MonthDownload,
+			"total_upload_bytes":   snapshot.Usage.MonthUpload,
+			"month_total_bytes":    snapshot.Usage.MonthTotal,
+			"month_days":           snapshot.Usage.MonthDays,
 		},
 		"traffic":        map[string]any{"points": trafficPoints},
 		"latency_probes": probes,

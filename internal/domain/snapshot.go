@@ -53,14 +53,33 @@ type InterfaceSnapshot struct {
 }
 
 // UsageSnapshot carries ISP-level traffic accounting that the frontend displays.
+//
+// 口径约定（用户要求，2026-12）：
+//   - MonthDownload / MonthUpload：本月 1 号 00:00 起累计的上传 / 下载，
+//     由爱快日统计（已过完的天）+ 今天整点桶相加，并落库持久化。
+//   - MonthTotal：爱快 wan_stat.total，单值、同样从月初零点起算，
+//     是「本月用量」卡片的权威来源。
+//   - TotalDownload / TotalUpload：wan_traffic_total，只有最近 24 小时，
+//     仅作兜底参考，不再用于界面上的「本月」口径。
 type UsageSnapshot struct {
-	ISP               string   `json:"isp"`
-	TotalDownload     uint64   `json:"total_download_bytes"`
-	TotalUpload       uint64   `json:"total_upload_bytes"`
-	MonthDownload     uint64   `json:"month_download_bytes"`
-	MonthUpload       uint64   `json:"month_upload_bytes"`
-	MonthDownloadList []uint64 `json:"month_download_list"`
-	MonthUploadList   []uint64 `json:"month_upload_list"`
+	ISP                 string       `json:"isp"`
+	TotalDownload       uint64       `json:"total_download_bytes"`
+	TotalUpload         uint64       `json:"total_upload_bytes"`
+	MonthDownload       uint64       `json:"month_download_bytes"`
+	MonthUpload         uint64       `json:"month_upload_bytes"`
+	MonthTotal          uint64       `json:"month_total_bytes"`
+	MonthCoveredSeconds int64        `json:"month_covered_seconds"`
+	MonthDays           int          `json:"month_days"`
+	Daily               []DailyUsage `json:"daily,omitempty"`
+}
+
+// DailyUsage 是爱快 iface_stat_data 里的一行：某接口某一天的流量合计。
+// 它按自然日归档、跨 PPPoE 重拨不变，正好用来算「本月累计」。
+type DailyUsage struct {
+	Day       string `json:"day"`
+	Interface string `json:"interface"`
+	Download  uint64 `json:"download_bytes"`
+	Upload    uint64 `json:"upload_bytes"`
 }
 
 type DeviceSnapshot struct {

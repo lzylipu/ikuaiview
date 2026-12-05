@@ -113,6 +113,16 @@ func (s *Store) migrate() error {
 			hostname TEXT NOT NULL DEFAULT '',
 			updated_at_ms INTEGER NOT NULL
 		)`,
+		// 本月累计用：爱快按天给出的每接口流量，按自然日落库。
+		// 爱快自己的按天统计只留一个月左右，落一份在本地，既做汇总也做兜底。
+		`CREATE TABLE IF NOT EXISTS wan_daily_bytes (
+			day TEXT NOT NULL,
+			interface_id TEXT NOT NULL,
+			upload INTEGER NOT NULL,
+			download INTEGER NOT NULL,
+			updated_at_ms INTEGER NOT NULL,
+			PRIMARY KEY (day, interface_id)
+		)`,
 	}
 	for _, statement := range statements {
 		if _, err := s.db.Exec(statement); err != nil {
