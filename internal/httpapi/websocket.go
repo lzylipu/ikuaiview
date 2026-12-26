@@ -2,8 +2,6 @@ package httpapi
 
 import (
 	"net/http"
-	"net/url"
-	"strings"
 	"time"
 
 	"github.com/gorilla/websocket"
@@ -14,20 +12,17 @@ const (
 	webSocketPongTimeout  = 60 * time.Second
 )
 
-func sameHostOrigin(r *http.Request) bool {
-	origin := r.Header.Get("Origin")
-	if origin == "" {
-		return true // 非浏览器客户端通常不带 Origin
-	}
-	parsed, err := url.Parse(origin)
-	return err == nil && strings.EqualFold(parsed.Host, r.Host)
-}
+// allowWebSocketOrigin 放行所有来源。
+// 这个面板本身没有登录鉴权，只部署在局域网；更重要的是反向代理（Lucky/Nginx）
+// 可能把 Host 改写成后端地址，此时浏览器 Origin 与 r.Host 必然不同，
+// 严格比对同源会把 /ws 握手拦成 403，页面能打开但永远收不到数据。
+func allowWebSocketOrigin(*http.Request) bool { return true }
 
 func (a *API) webSocket(w http.ResponseWriter, r *http.Request) {
 	upgrader := websocket.Upgrader{
 		ReadBufferSize:  1024,
 		WriteBufferSize: 32 * 1024,
-		CheckOrigin:     sameHostOrigin,
+		CheckOrigin:     allowWebSocketOrigin,
 	}
 	connection, err := upgrader.Upgrade(w, r, nil)
 	if err != nil {
