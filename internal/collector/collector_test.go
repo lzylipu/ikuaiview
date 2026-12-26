@@ -33,6 +33,28 @@ func TestPruneRunsOncePerDayAtThreeAM(t *testing.T) {
 	}
 }
 
+func TestSnapshotReturnsIndependentSlices(t *testing.T) {
+	c := New(nil, nil)
+	c.snapshot = domain.Snapshot{
+		Interfaces: []domain.InterfaceSnapshot{{ID: "wan1", DNS: []string{"1.1.1.1"}, RxBps: 1}},
+		Devices:    []domain.DeviceSnapshot{{IP: "192.168.1.2"}},
+		Probes:     []domain.LatencyProbe{{Target: "dns"}},
+	}
+
+	got := c.Snapshot()
+	got.Interfaces[0].RxBps = 999
+	got.Interfaces[0].DNS[0] = "8.8.8.8"
+	got.Devices[0].IP = "192.168.1.99"
+	got.Probes[0].Target = "changed"
+
+	if c.snapshot.Interfaces[0].RxBps != 1 || c.snapshot.Interfaces[0].DNS[0] != "1.1.1.1" {
+		t.Fatalf("Snapshot 暴露了内部接口切片: %+v", c.snapshot.Interfaces[0])
+	}
+	if c.snapshot.Devices[0].IP != "192.168.1.2" || c.snapshot.Probes[0].Target != "dns" {
+		t.Fatal("Snapshot 暴露了内部设备或探针切片")
+	}
+}
+
 // 实时快照只覆盖速率，其余字段必须保留完整采集时的值。
 func TestApplyLiveRatesKeepsOtherFields(t *testing.T) {
 	current := []domain.InterfaceSnapshot{

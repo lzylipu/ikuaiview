@@ -3,6 +3,7 @@ package collector
 import (
 	"context"
 	"log/slog"
+	"slices"
 	"sync"
 	"time"
 
@@ -249,7 +250,7 @@ func (c *Collector) refreshProbes() {
 func (c *Collector) collectAndStore(ctx context.Context) {
 	c.mu.RLock()
 	backend := c.rt.Backend
-	previous := c.snapshot
+	previous := cloneSnapshot(c.snapshot)
 	c.mu.RUnlock()
 	if backend == nil {
 		return
@@ -343,10 +344,26 @@ func (c *Collector) maybePrune(ctx context.Context) {
 	c.logger.Info("retention prune", "raw_deleted", result.RawDeleted, "kept_since", cutoff)
 }
 
+// cloneSnapshot 隔离 HTTP 序列化、历史采样与后台实时刷新使用的切片。
+// 结构体直接赋值仍会共享底层数组，调用方读取时 collectLive 可能正在写入。
+func cloneSnapshot(snapshot domain.Snapshot) domain.Snapshot {
+	snapshot.Interfaces = slices.Clone(snapshot.Interfaces)
+	for index := range snapshot.Interfaces {
+		snapshot.Interfaces[index].DNS = slices.Clone(snapshot.Interfaces[index].DNS)
+	}
+	snapshot.Devices = slices.Clone(snapshot.Devices)
+	snapshot.Probes = slices.Clone(snapshot.Probes)
+	snapshot.DHCP = slices.Clone(snapshot.DHCP)
+	snapshot.PortForwards = slices.Clone(snapshot.PortForwards)
+	snapshot.Usage.Daily = slices.Clone(snapshot.Usage.Daily)
+	snapshot.Collection.Sources = slices.Clone(snapshot.Collection.Sources)
+	return snapshot
+}
+
 func (c *Collector) Snapshot() domain.Snapshot {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
-	return c.snapshot
+	return cloneSnapshot(c.snapshot)
 }
 
 // Runtime returns the active cadence and retention for the configuration API.
