@@ -205,6 +205,8 @@ No authentication; LAN only.
 | `GET` / `PUT` | `/api/probes` | latency targets |
 | `WS` | `/ws` | `snapshot` / `update` / `connection_status` frames |
 
+> Behind a reverse proxy (Lucky / Nginx) that does not forward WebSocket, the page automatically falls back to same-origin `/api/status` polling every 2 seconds, so the dashboard still shows data.
+
 ### 📊 Mini metrics endpoint (CORS enabled)
 
 For **external pages** — an OpenWrt LuCI overlay bar, a local HTML file, another dashboard.

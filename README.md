@@ -205,6 +205,8 @@ ikuaiview/
 | `GET` / `PUT` | `/api/probes` | 延迟目标 |
 | `WS` | `/ws` | 实时推送 `snapshot` / `update` / `connection_status` |
 
+> 经 Lucky / Nginx 等反向代理访问时，如果代理没有转发 WebSocket，前端会自动回退到同源 `/api/status` 轮询（2 秒一次），看板仍能正常显示数据。
+
 ### 📊 极简指标接口（跨域可用）/ Mini metrics (CORS)
 
 给 OpenWrt LuCI 悬浮条、本地 HTML、其它面板这类**外部页面**用：只有 5 个字段、约 100 字节，
