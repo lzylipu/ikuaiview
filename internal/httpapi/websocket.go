@@ -2,6 +2,8 @@ package httpapi
 
 import (
 	"net/http"
+	"net/url"
+	"strings"
 	"time"
 
 	"github.com/gorilla/websocket"
@@ -12,11 +14,20 @@ const (
 	webSocketPongTimeout  = 60 * time.Second
 )
 
+func sameHostOrigin(r *http.Request) bool {
+	origin := r.Header.Get("Origin")
+	if origin == "" {
+		return true // 非浏览器客户端通常不带 Origin
+	}
+	parsed, err := url.Parse(origin)
+	return err == nil && strings.EqualFold(parsed.Host, r.Host)
+}
+
 func (a *API) webSocket(w http.ResponseWriter, r *http.Request) {
 	upgrader := websocket.Upgrader{
 		ReadBufferSize:  1024,
 		WriteBufferSize: 32 * 1024,
-		CheckOrigin:     func(_ *http.Request) bool { return true },
+		CheckOrigin:     sameHostOrigin,
 	}
 	connection, err := upgrader.Upgrade(w, r, nil)
 	if err != nil {
