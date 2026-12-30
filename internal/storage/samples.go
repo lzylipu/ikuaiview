@@ -94,7 +94,9 @@ func (s *Store) Traffic(ctx context.Context, interfaceID string, startMS, endMS 
 
 	keys := make([]int64, 0, len(merged))
 	for key := range merged {
-		if key < startMS || key > endMS {
+		// 桶起点向下取整，首个部分桶的起点可能早于 startMS，但桶内样本
+		// 已由 SQL 的 ts_ms>=startMS 过滤，不能再按桶起点把整桶丢弃。
+		if key > endMS {
 			continue
 		}
 		keys = append(keys, key)
