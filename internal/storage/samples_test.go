@@ -79,3 +79,32 @@ func TestGapsAreRecordedAndPruned(t *testing.T) {
 		t.Fatalf("unexpected gaps: %#v", gaps)
 	}
 }
+
+// 查询起点落在桶中间时，首个部分桶里的样本不能被丢弃：
+// 样本时间戳在 [startMS, endMS] 内，只是桶起点（向下取整）早于 startMS。
+func TestTrafficKeepsFirstPartialBucket(t *testing.T) {
+	store, err := Open(filepath.Join(t.TempDir(), "ikuaiview.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	base := time.Now().Truncate(time.Hour)
+	snapshot := domain.Snapshot{
+		CollectedAt: base.Add(5 * time.Second),
+		Interfaces:  []domain.InterfaceSnapshot{{ID: "wan1", RxBps: 900, TxBps: 450}},
+	}
+	if err := store.SaveSnapshot(context.Background(), snapshot); err != nil {
+		t.Fatal(err)
+	}
+	points, err := store.Traffic(context.Background(), "wan1",
+		base.Add(2*time.Second).UnixMilli(), base.Add(time.Hour).UnixMilli(), 10_000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(points) != 1 || points[0].DownloadBps != 900 || points[0].UploadBps != 450 {
+		t.Fatalf("expected first partial bucket to be kept, got %#v", points)
+	}
+	if points[0].TimestampMS != base.UnixMilli() {
+		t.Fatalf("expected epoch-aligned bucket start %d, got %d", base.UnixMilli(), points[0].TimestampMS)
+	}
+}
